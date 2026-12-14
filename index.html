@@ -64,9 +64,10 @@ fieldset legend{font-size:13px;color:var(--mute);padding:0 4px}fieldset label{fl
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 @media(max-width:600px){.bar{position:static}#q{width:100%}.board{grid-auto-columns:86%}form.dl{grid-template-columns:1fr}table{font-size:13px}}
 </style></head><body>
+<div id="login" class="hide" style="position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:20px"><form id="lform" style="width:min(380px,100%);display:grid;gap:12px"><h1>Leads +Partners</h1><p style="margin:0;color:var(--mute)">Entrá con tu mail y tu contraseña.</p><label>Mail<input id="lmail" type="email" autocomplete="username" required></label><label>Contraseña<input id="lpass" type="password" autocomplete="current-password" required></label><button class="btn pri" id="lbtn">Entrar</button><p id="lerr" style="color:var(--bad);margin:0;min-height:1.4em"></p></form></div>
 <header><div><h1>Leads +Partners</h1><p id="src">Cargando…</p></div>
 <div class="kpis" id="kpis"></div>
-<label style="min-width:150px">Yo soy<select id="me"></select></label></header>
+<div class="row" style="gap:8px;align-items:end"><label style="min-width:150px">Yo soy<select id="me" disabled></select></label><button class="btn" id="logout" title="Salir">Salir</button></div></header>
 <nav role="tablist" id="tabs">
 <button role="tab" data-v="board" aria-selected="true">Tablero</button>
 <button role="tab" data-v="table" aria-selected="false">Tabla</button>
@@ -88,7 +89,7 @@ fieldset legend{font-size:13px;color:var(--mute);padding:0 4px}fieldset label{fl
 <div id="toast" role="status"></div>
 <script>
 {
-const EMBED={"version": 4, "actualizado": "2026-12-10", "equipo": [{"id": "sasan", "nombre": "Sasan Maniei", "corto": "Sasan", "email": "", "rol": "Socio", "color": "#00a862", "activo": true}, {"id": "juan", "nombre": "Juan Fornaguera", "corto": "Juan", "email": "juan@maspartners.com.ar", "rol": "Socio", "color": "#2f6fde", "activo": true}, {"id": "jorge", "nombre": "Jorge Moreno", "corto": "Jorge", "email": "", "rol": "Socio", "color": "#d97715", "activo": true}, {"id": "flor", "nombre": "Flor Cardinale", "corto": "Flor", "email": "", "rol": "Agencia (LinkedIn)", "color": "#8a4fd8", "activo": true}, {"id": "sol", "nombre": "Soledad Angeletti", "corto": "Sol", "email": "", "rol": "PM", "color": "#f59e0b", "activo": true}, {"id": "natalia", "nombre": "Natalia Goos", "corto": "Natalia", "email": "", "rol": "SME", "color": "#f472b6", "activo": true}], "etapas": [{"id": "nuevo", "nombre": "Nuevo"}, {"id": "contactado", "nombre": "Contactado"}, {"id": "conversacion", "nombre": "En conversación"}, {"id": "propuesta", "nombre": "Propuesta enviada"}, {"id": "negociacion", "nombre": "Negociación"}, {"id": "ganado", "nombre": "Cerrado ganado"}, {"id": "perdido", "nombre": "Cerrado perdido"}, {"id": "viaja", "nombre": "Viaja confirmado"}], "proyectos": [], "tareas": [], "borrados": [], "leads": []};
+const EMBED={"leads": [], "equipo": [{"id": "sasan", "rol": "Socio", "color": "#00a862", "corto": "Sasan", "email": "", "activo": true, "nombre": "Sasan Maniei"}, {"id": "juan", "rol": "Socio", "color": "#2f6fde", "corto": "Juan", "email": "juan@maspartners.com.ar", "activo": true, "nombre": "Juan Fornaguera"}, {"id": "jorge", "rol": "Socio", "color": "#d97715", "corto": "Jorge", "email": "", "activo": true, "nombre": "Jorge Moreno"}, {"id": "flor", "rol": "Agencia (LinkedIn)", "color": "#8a4fd8", "corto": "Flor", "email": "", "activo": true, "nombre": "Flor Cardinale"}, {"id": "sol", "rol": "PM", "color": "#f59e0b", "corto": "Sol", "email": "", "activo": true, "nombre": "Soledad Angeletti"}, {"id": "natalia", "rol": "SME", "color": "#f472b6", "corto": "Natalia", "email": "", "activo": true, "nombre": "Natalia Goos"}], "etapas": [{"id": "nuevo", "nombre": "Nuevo"}, {"id": "contactado", "nombre": "Contactado"}, {"id": "conversacion", "nombre": "En conversación"}, {"id": "propuesta", "nombre": "Propuesta enviada"}, {"id": "negociacion", "nombre": "Negociación"}, {"id": "ganado", "nombre": "Cerrado ganado"}, {"id": "perdido", "nombre": "Cerrado perdido"}, {"id": "viaja", "nombre": "Viaja confirmado"}], "tareas": [], "version": 4, "borrados": [], "proyectos": [], "actualizado": "2026-12-11"};
 const K_DATA='mp-leads-v5',K_ME='mp-leads-me',K_GH='mp-leads-gh';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -125,50 +126,75 @@ const OPEN=()=>DB.etapas.map(e=>e.id).filter(x=>!CLOSED.includes(x));
 function log(l,t){l.actividad.unshift({fecha:loc().slice(0,16).replace('T',' '),autor:me,texto:t})}
 function touch(l){l.mod=now();l.fecha=today()}
 
-/* ---------- guardado en Supabase (la misma base que usa la plataforma) ---------- */
-const SB_URL='https://phjiuommgudbwywuumvs.supabase.co',SB_KEY='sb_publishable_Oq_4uJ9TVFv6LkQe6Dirdg_P7bUWImT',SB_TABLE='leads_crm',ROW='main';
-let ver=null,saving=false,sbErr='',online=false;
+/* ---------- ingreso (mail + contraseña) y guardado en Supabase ---------- */
+const SB_URL='https://phjiuommgudbwywuumvs.supabase.co',SB_KEY='sb_publishable_Oq_4uJ9TVFv6LkQe6Dirdg_P7bUWImT';
+const K_AUTH='mp-auth';
+let auth=ls.get(K_AUTH),ROL='',ver=null,saving=false,sbErr='',online=false;
 const ghReady=()=>true;
-const sbH=x=>({apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json',...(x||{})});
-async function sbGet(){const r=await fetch(`${SB_URL}/rest/v1/${SB_TABLE}?id=eq.${ROW}&select=data,version`,{headers:sbH(),cache:'no-store'});
- if(!r.ok)throw new Error(r.status==404?'falta crear la tabla '+SB_TABLE+' en Supabase.':'Supabase respondió '+r.status+'.');
- const j=await r.json();return j[0]?{db:normalize(j[0].data),version:j[0].version}:{db:null,version:null}}
+const isTotal=()=>ROL==='total';
+const dataKey=()=>'mp-leads-v6:'+(auth&&auth.email||'');
+function setAuth(j,email){auth={access:j.access_token,refresh:j.refresh_token,exp:Date.now()+((j.expires_in||3600)-60)*1000,email:email||auth&&auth.email};ls.set(K_AUTH,auth)}
+async function token(){
+ if(!auth)throw new Error('login');
+ if(Date.now()<auth.exp)return auth.access;
+ const r=await fetch(`${SB_URL}/auth/v1/token?grant_type=refresh_token`,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:auth.refresh})});
+ if(!r.ok){logout(true);throw new Error('login')}
+ setAuth(await r.json());return auth.access}
+async function rpc(fn,body){
+ const t=await token();
+ const r=await fetch(`${SB_URL}/rest/v1/rpc/${fn}`,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(body||{}),cache:'no-store'});
+ const txt=await r.text();let j=null;try{j=txt?JSON.parse(txt):null}catch(e){}
+ if(!r.ok){const m=(j&&j.message)||txt||'';
+  if(/sin_acceso/.test(m))throw new Error('tu mail no tiene acceso al CRM. Pedile a Sasan que te agregue.');
+  if(r.status==401){logout(true);throw new Error('login')}
+  if(r.status==404)throw new Error('falta correr el SQL de perfiles en Supabase.');
+  throw new Error('Supabase respondió '+r.status+'.')}
+ return j}
+async function sbGet(){const j=await rpc('crm_leer');ROL=j.rol;me=j.miembro;
+ return{db:j.data?normalize(j.data):null,version:j.version}}
 function merge(remote,local){ // por lead gana la edición más reciente; las bajas se respetan
  const del=new Set([...(remote.borrados||[]),...(local.borrados||[])]);const m=new Map();
  for(const l of [...remote.leads,...local.leads]){if(del.has(l.id))continue;const o=m.get(l.id);if(!o||String(l.mod)>String(o.mod))m.set(l.id,l)}
  const byId=(a,b)=>{const x=new Map(a.map(i=>[i.id,i]));b.forEach(i=>x.set(i.id,i));return[...x.values()]};
  return{...remote,...local,borrados:[...del],leads:[...m.values()].sort((a,b)=>a.id-b.id),equipo:byId(remote.equipo,local.equipo),tareas:byId(remote.tareas||[],local.tareas||[]),proyectos:[...new Set([...(remote.proyectos||[]),...(local.proyectos||[])])].sort()}}
-function persist(){DB.actualizado=today();dirty=true;ls.set(K_DATA,{db:DB,dirty:true,ver});status();debounceSave()}
+function persist(){DB.actualizado=today();dirty=true;ls.set(dataKey(),{db:DB,dirty:true,ver});status();debounceSave()}
 let dt;function debounceSave(){clearTimeout(dt);dt=setTimeout(()=>sbSave(true),1200)}
 function status(msg){const s=$('src');s.className=dirty?'dirty':'';
  if(!msg&&sbErr){s.className='err';s.textContent='⚠ No se guardó: '+sbErr+' Tus cambios siguen en este navegador y se suben solos cuando vuelva la conexión.';return}
- s.textContent=msg||((online?'Compartido con todo el equipo':'Sin conexión con la base')+(dirty?' · guardando…':' · al día')+` · ${DB.leads.length} leads`);
+ s.textContent=msg||((online?(isTotal()?'Acceso total':'Tus leads'):'Sin conexión con la base')+(dirty?' · guardando…':' · al día')+` · ${DB.leads.length} leads`);
  $('ghsave').classList.toggle('hide',!dirty)}
-async function sbSave(quiet){if(saving)return;saving=true;
+async function sbSave(quiet){if(saving||!auth)return;saving=true;
  try{for(let i=0;i<3;i++){
-  let r;
-  if(ver==null){r=await fetch(`${SB_URL}/rest/v1/${SB_TABLE}`,{method:'POST',headers:sbH({Prefer:'return=representation'}),body:JSON.stringify({id:ROW,data:DB,version:1})});
-   if(r.status==409){const rem=await sbGet();if(rem.db)DB=merge(rem.db,DB);ver=rem.version;continue}}
-  else r=await fetch(`${SB_URL}/rest/v1/${SB_TABLE}?id=eq.${ROW}&version=eq.${ver}`,{method:'PATCH',headers:sbH({Prefer:'return=representation'}),body:JSON.stringify({data:DB,version:ver+1,updated_at:new Date().toISOString()})});
-  if(!r.ok)throw new Error(r.status==404?'falta crear la tabla '+SB_TABLE+' en Supabase.':r.status==401||r.status==403?'la tabla no tiene permiso de escritura (falta correr el paso de permisos en Supabase).':'Supabase respondió '+r.status+'.');
-  const rows=await r.json();
-  if(rows.length){ver=rows[0].version;dirty=false;sbErr='';online=true;ls.set(K_DATA,{db:DB,dirty:false,ver});status();if(!quiet)toast('Guardado');render();return}
+  const sent=JSON.stringify(DB);
+  const j=await rpc('crm_guardar',{nuevo:DB,ver});
+  if(j&&j.ok){ver=j.version;sbErr='';online=true;
+   if(!isTotal()){const r=await sbGet();if(JSON.stringify(DB)===sent){DB=r.db||DB;ver=r.version;dirty=false}else{DB=merge(r.db,DB);ver=r.version}} // trae los ids definitivos
+   else if(JSON.stringify(DB)===sent)dirty=false;
+   ls.set(dataKey(),{db:DB,dirty,ver});status();if(!quiet)toast('Guardado');render();if(dirty)debounceSave();return}
   const rem=await sbGet();if(rem.db)DB=merge(rem.db,DB);ver=rem.version; // alguien guardó antes: combinar y reintentar
  }throw new Error('no se pudo combinar con los cambios de otra persona.')}
- catch(e){sbErr=e.message==='Failed to fetch'?'no hay conexión con la base.':e.message;status();if(!quiet)toast('No se guardó: '+sbErr)}finally{saving=false}}
-async function refresh(){if(dirty||saving||document.hidden||($('dlg')&&$('dlg').open))return;
- try{const r=await sbGet();online=true;if(r.db&&r.version!==ver){DB=r.db;ver=r.version;ls.set(K_DATA,{db:DB,dirty:false,ver});render()}status()}catch(e){}}
+ catch(e){if(e.message==='login'){showLogin();return}sbErr=e.message==='Failed to fetch'?'no hay conexión con la base.':e.message;status();if(!quiet)toast('No se guardó: '+sbErr)}finally{saving=false}}
+async function refresh(){if(!auth||dirty||saving||document.hidden||($('dlg')&&$('dlg').open))return;
+ try{const r=await sbGet();online=true;if(r.db&&r.version!==ver){DB=r.db;ver=r.version;ls.set(dataKey(),{db:DB,dirty:false,ver});render()}status()}catch(e){if(e.message==='login')showLogin()}}
 async function load(){
- const local=ls.get(K_DATA);
+ const local=ls.get(dataKey());
  try{const r=await sbGet();online=true;
   if(local&&local.dirty&&local.db){DB=r.db?merge(r.db,normalize(local.db)):normalize(local.db);ver=r.version;dirty=true;status();sbSave(true);return}
-  if(r.db){DB=r.db;ver=r.version;dirty=false;ls.set(K_DATA,{db:DB,dirty:false,ver});status();return}
-  DB=normalize(structuredClone(EMBED));ver=null;status('La base está vacía: falta cargar los datos iniciales en Supabase.');return
- }catch(e){sbErr=e.message==='Failed to fetch'?'no hay conexión con la base.':e.message}
+  if(r.db){DB=r.db;ver=r.version;dirty=false;ls.set(dataKey(),{db:DB,dirty:false,ver});status();return}
+  DB=normalize(structuredClone(EMBED));ver=null;status('La base está vacía.');return
+ }catch(e){if(e.message==='login')throw e;sbErr=e.message==='Failed to fetch'?'no hay conexión con la base.':e.message}
  if(local&&local.db){DB=normalize(local.db);ver=local.ver??null;dirty=!!local.dirty}else DB=normalize(structuredClone(EMBED));
  status();
 }
-setInterval(()=>{if(dirty&&!saving)sbSave(true);else refresh()},30000);
+function logout(silent){try{localStorage.removeItem(K_AUTH)}catch(e){}auth=null;ROL='';if(!silent)location.reload()}
+function showLogin(msg){const L=$('login');L.classList.remove('hide');$('lerr').textContent=msg||'';setTimeout(()=>$('lmail').focus(),50)}
+async function doLogin(e){e.preventDefault();const email=$('lmail').value.trim().toLowerCase(),pass=$('lpass').value;$('lbtn').disabled=true;$('lerr').textContent='';
+ try{const r=await fetch(`${SB_URL}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({email,password:pass})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(/invalid/i.test(j.error_description||j.msg||j.error||'')?'Mail o contraseña incorrectos.':(j.error_description||j.msg||'No se pudo entrar.'));
+  setAuth(j,email);$('login').classList.add('hide');$('lpass').value='';await start()}
+ catch(err){$('lerr').textContent=err.message==='Failed to fetch'?'Sin conexión. Probá de nuevo.':err.message}finally{$('lbtn').disabled=false}}
+setInterval(()=>{if(!auth)return;if(dirty&&!saving)sbSave(true);else refresh()},30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 
 /* ---------- filtros ---------- */
@@ -184,7 +210,7 @@ function vis(l){
  return true}
 function fillSelects(){
  const act=DB.equipo.filter(p=>p.activo!==false);
- $('me').innerHTML='<option value="">— elegí —</option>'+act.map(p=>`<option value="${esc(p.id)}" ${p.id==me?'selected':''}>${esc(p.nombre)}</option>`).join('');
+ $('me').innerHTML=act.filter(p=>p.id==me).map(p=>`<option value="${esc(p.id)}" ${p.id==me?'selected':''}>${esc(p.nombre)}</option>`).join('');
  $('fown').innerHTML=[['todos','Todo el equipo'],['mis','Mis leads'],['sin','Sin asignar']].concat(act.map(p=>[p.id,p.corto||p.nombre])).map(([v,n])=>`<option value="${esc(v)}" ${v==fown?'selected':''}>${esc(n)}</option>`).join('');
  const tags=[...new Set(DB.leads.flatMap(l=>l.etiquetas))].sort();
  $('ftag').innerHTML='<option value="">Todas las etiquetas</option>'+tags.map(t=>`<option ${t==ftag?'selected':''}>${esc(t)}</option>`).join('');
@@ -219,13 +245,13 @@ function render(){
  else if(view=='team'){V.className='pane scroll';
   const cnt=id=>[L.filter(l=>l.responsable==id&&!CLOSED.includes(l.etapa)).length,L.filter(l=>l.seguidores.includes(id)).length,L.filter(l=>(l.responsable==id||l.seguidores.includes(id))&&due(l)=='late').length];
   V.innerHTML=`<div class="row" style="margin-bottom:12px"><button class="btn pri" id="addp">+ Sumar persona</button><span class="empty">Las personas que sumes aparecen como responsables y seguidores de los leads. Todos entran por la misma dirección y ven los mismos leads; no hace falta cuenta.</span></div><table><thead><tr><th>Persona</th><th>Rol</th><th>Email</th><th>A cargo</th><th>Sigue</th><th>Vencidos</th><th>Estado</th></tr></thead><tbody>${DB.equipo.map(p=>{const[c,s,v]=cnt(p.id);return`<tr data-p="${esc(p.id)}" style="cursor:pointer"><td>${av(p.id)} ${esc(p.nombre)}</td><td>${esc(p.rol)}</td><td>${esc(p.email)}</td><td>${c}</td><td>${s}</td><td class="${v?'late':''}">${v}</td><td>${p.activo===false?'Inactiva':'Activa'}</td></tr>`}).join('')}</tbody></table>`;
-  $('addp').onclick=()=>editPerson(null)}
+  if(isTotal())$('addp').onclick=()=>editPerson(null);else $('addp').remove()}
 }
 
 /* ---------- edición de lead ---------- */
 const F=[['empresa','Empresa',1],['etapa','Etapa'],['responsable','Responsable'],['pais','País'],['proximaFecha','Próximo seguimiento'],['proximo','Próximo paso',1],['contactos','Contactos',1,1],['notas','Qué hay',1,1],['etiquetas','Etiquetas (separadas por coma)',1],['fuente','Fuente',1],['revisar','A revisar',1]];
 function editLead(id){
- const isNew=id==null,l=isNew?{id:Math.max(0,...DB.leads.map(x=>x.id),...DB.borrados)+1,etapa:'nuevo',responsable:me,seguidores:[],etiquetas:[],servicios:mode=='fintech'?['Fintech Week']:[],proyectos:fproj?[fproj]:[],categoria:'',actividad:[],proximaFecha:'',creado:today()}:DB.leads.find(x=>x.id==id);
+ const isNew=id==null,l=isNew?{id:isTotal()?Math.max(0,...DB.leads.map(x=>x.id),...DB.borrados)+1:Date.now(),etapa:'nuevo',responsable:me,seguidores:[],etiquetas:[],servicios:mode=='fintech'?['Fintech Week']:[],proyectos:fproj?[fproj]:[],categoria:'',actividad:[],proximaFecha:'',creado:today()}:DB.leads.find(x=>x.id==id);
  const team=DB.equipo.filter(p=>p.activo!==false||p.id==l.responsable||l.seguidores.includes(p.id)),f=$('frm');
  const fld=([k,n,full,ta])=>`<label class="${full?'full':''}">${n}${k=='etapa'?`<select name="etapa">${DB.etapas.map(e=>`<option value="${esc(e.id)}" ${e.id==l.etapa?'selected':''}>${esc(e.nombre)}</option>`).join('')}</select>`:k=='responsable'?`<select name="responsable"><option value="">Sin asignar</option>${team.map(p=>`<option value="${esc(p.id)}" ${p.id==l.responsable?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select>`:ta?`<textarea name="${k}">${esc(l[k])}</textarea>`:`<input name="${k}" ${k=='proximaFecha'?'type="date"':''} value="${esc(k=='etiquetas'?l.etiquetas.join(', '):l[k])}" ${k=='empresa'?'required':''}>`}</label>`;
  f.innerHTML=`<h2>${isNew?'Nuevo lead':esc(l.empresa)}</h2>${F.slice(0,6).map(fld).join('')}<fieldset><legend>Servicio de interés</legend>${SERVICES.map(s=>`<label><input type="checkbox" name="svc" value="${esc(s)}" ${l.servicios.includes(s)?'checked':''}><span class="svc" style="--c:${SVC_C[s]}">${esc(s)}</span></label>`).join('')}</fieldset><fieldset><legend>Proyectos (ej. el lead es CMF y el proyecto Vmetrix)</legend>${DB.proyectos.map(x=>`<label><input type="checkbox" name="proj" value="${esc(x)}" ${l.proyectos.includes(x)?'checked':''}><span class="proj">${esc(x)}</span></label>`).join('')}<input name="newproj" placeholder="+ Nuevo proyecto (separá con coma)" style="flex:1;min-width:200px"></fieldset><fieldset><legend>Categoría</legend>${['','A','B','C'].map(x=>`<label><input type="radio" name="cat" value="${x}" ${l.categoria==x?'checked':''}>${x||'Sin categoría'}</label>`).join('')}</fieldset><fieldset><legend>También hacen seguimiento</legend>${team.map(p=>`<label><input type="checkbox" name="seg" value="${esc(p.id)}" ${l.seguidores.includes(p.id)?'checked':''}>${esc(p.corto||p.nombre)}</label>`).join('')}</fieldset>${F.slice(6).map(fld).join('')}`
@@ -257,12 +283,12 @@ function editPerson(id){const isNew=id==null,p=isNew?{id:'',nombre:'',corto:'',e
 function dl(name,txt,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove()}
 function dataDialog(){const f=$('frm');
  f.innerHTML=`<h2>Datos</h2><p class="hint">Los leads se guardan solos en la base de +Partners (la misma que usa la plataforma) y todo el equipo ve lo mismo. Acá podés bajar una copia o cargar un archivo.</p>
- <div class="row"><button type="button" class="btn" id="exj">Exportar JSON</button><button type="button" class="btn" id="exc">Exportar CSV</button><label class="btn" style="flex-direction:row;color:var(--ink)">Importar JSON<input type="file" id="imp" accept=".json" hidden></label><span class="sp"></span><button class="btn" value="cancel" formnovalidate>Cerrar</button></div>`;
+ <div class="row"><button type="button" class="btn" id="exj">Exportar JSON</button><button type="button" class="btn" id="exc">Exportar CSV</button>${isTotal()?'<label class="btn" style="flex-direction:row;color:var(--ink)">Importar JSON<input type="file" id="imp" accept=".json" hidden></label>':''}<span class="sp"></span><button class="btn" value="cancel" formnovalidate>Cerrar</button></div>`;
  f.onsubmit=e=>{};
  $('exj').onclick=()=>dl('leads.json',JSON.stringify(DB,null,1),'application/json');
  $('exc').onclick=()=>{const lab=LAB(),H=['Empresa','Etapa','Responsable','Siguen','Categoría','Proyectos','Servicios','Etiquetas','Contactos','País','Notas','Próximo paso','Próximo seguimiento','Fuente','Última fecha','A revisar'],c=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
   dl('leads.csv','﻿'+[H.map(c).join(',')].concat(DB.leads.map(l=>[l.empresa,lab[l.etapa],pname(l.responsable),l.seguidores.map(pname).join(' / '),l.categoria,l.proyectos.join(' / '),l.servicios.join(' / '),l.etiquetas.join(' / '),l.contactos,l.pais,l.notas,l.proximo,l.proximaFecha,l.fuente,l.fecha,l.revisar].map(c).join(','))).join('\n'),'text/csv')};
- $('imp').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{DB=normalize(JSON.parse(await file.text()));persist();render();toast('Importados '+DB.leads.length+' leads')}catch(err){toast('Ese archivo no es un leads.json válido')}};
+ if($('imp'))$('imp').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{DB=normalize(JSON.parse(await file.text()));persist();render();toast('Importados '+DB.leads.length+' leads')}catch(err){toast('Ese archivo no es un leads.json válido')}};
  $('dlg').showModal()}
 
 /* ---------- eventos ---------- */
@@ -274,10 +300,10 @@ V.addEventListener('drop',e=>{const ln=e.target.closest('.lane');if(!ln)return;e
 V.addEventListener('click',e=>{const th=e.target.closest('th[data-k]');if(th){const k=th.dataset.k;sortD=sortK==k?-sortD:1;sortK=k;render();return}
  const cb=e.target.closest('[data-t]');if(cb){const t=DB.tareas.find(x=>x.id==cb.dataset.t);t.hecho=cb.checked;persist();render();return}
  const td=e.target.closest('[data-tdel]');if(td){DB.tareas=DB.tareas.filter(x=>x.id!=td.dataset.tdel);persist();render();return}
- const pp=e.target.closest('[data-p]');if(pp){editPerson(pp.dataset.p);return}
+ const pp=e.target.closest('[data-p]');if(pp){if(isTotal())editPerson(pp.dataset.p);return}
  const c=e.target.closest('[data-id]');if(c)editLead(+c.dataset.id)});
 $('tabs').onclick=e=>{const b=e.target.closest('[data-v]');if(b){view=b.dataset.v;render()}};
-$('me').onchange=e=>{me=e.target.value;ls.set(K_ME,me);render()};
+$('logout').onclick=()=>logout();$('lform').onsubmit=doLogin;
 $('fown').onchange=e=>{fown=e.target.value;if(fown=='mis'&&!me)toast('Elegí quién sos arriba a la derecha');render()};
 $('ftag').onchange=e=>{ftag=e.target.value;render()};
 $('fproj').onchange=e=>{fproj=e.target.value;render()};
@@ -289,6 +315,7 @@ $('more').onclick=dataDialog;
 $('dlg').addEventListener('click',e=>{if(e.target==$('dlg'))$('dlg').close()});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200)}
-load().then(()=>{render();if(!me)toast('Elegí quién sos arriba a la derecha')});
+async function start(){try{await load();render();$('fown').value=fown}catch(e){if(e.message==='login')showLogin()}}
+if(auth)start();else showLogin();
 }
 </script></body></html>
