@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leads +Partners</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* CRM de leads +Partners — archivo independiente, sin servidor.
+   Datos: GitHub (si está configurado) → este navegador → leads.json de la misma carpeta → copia embebida. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e9f3ee);--mute:light-dark(#5b6068,#9fb0a7);--line:light-dark(#e3e6e9,#1d3328);--lane:light-dark(#f5f8f6,#0c1c14);--card:light-dark(#fff,#10251a);--acc:#00a862;--mist:light-dark(#eafaf2,#0f2c1e);--warn:light-dark(#9a5b00,#f2b14c);--bad:light-dark(#c62828,#ff7b7b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500}
+header{padding:18px max(3vw,16px) 6px;display:flex;flex-wrap:wrap;gap:12px 36px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.05;margin:0}
+#src{margin:4px 0 0;color:var(--mute);font-size:14px}#src.dirty{color:var(--warn)}#src.err{color:var(--bad);font-weight:600}
+.kpis{display:flex;gap:20px;flex-wrap:wrap}.num{font-size:24px;display:block;line-height:1}.kpis small{color:var(--mute);font-size:13px}
+nav{display:flex;gap:4px;padding:0 max(3vw,16px);border-bottom:1px solid var(--line);overflow-x:auto}
+nav button{font:inherit;font-size:15px;background:none;border:0;border-bottom:3px solid transparent;color:var(--mute);padding:10px 12px;min-height:44px;cursor:pointer;white-space:nowrap}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
+nav .badge{background:var(--bad);color:#fff;border-radius:999px;font-size:12px;padding:0 6px;margin-left:4px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px max(3vw,16px);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+input,select,textarea,.btn{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px}
+input,select{min-height:44px;padding:8px 12px}textarea{padding:8px 12px;width:100%;min-height:76px;resize:vertical}
+input[type=checkbox]{min-height:auto;width:18px;height:18px;accent-color:var(--acc)}
+#q{width:min(220px,100%)}
+.btn{min-height:44px;padding:8px 14px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}.btn.del{color:var(--bad)}.btn.sm{min-height:36px;padding:4px 10px;font-size:14px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.sp{flex:1}.hide{display:none!important}
+.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(270px,1fr);gap:12px;padding:16px max(3vw,16px) 24px;overflow-x:auto}
+.lane{background:var(--lane);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:300px;border:2px solid transparent}
+.lane.over{border-color:var(--acc)}.lane[data-s=ganado]{background:var(--mist)}
+.lane h2{font-size:17px;margin:4px;display:flex;justify-content:space-between}.lane h2 span{color:var(--mute);font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:grab;text-align:left;font:inherit;color:inherit;width:100%}
+.card:hover{border-color:var(--acc)}.card b{display:block;font-weight:600}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;font-size:13px;color:var(--mute);align-items:center}
+.tag{border-radius:6px;padding:1px 7px;background:var(--lane);color:var(--ink);font-size:13px}
+.proj{border-radius:999px;padding:1px 9px;background:#5b5bd6;color:#fff;font-size:12px;font-weight:600}.svc{border-radius:6px;padding:1px 7px;font-size:12px;font-weight:600;background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c)}
+.chip{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 14px;min-height:40px;cursor:pointer}.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.av{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;color:#fff;font-size:11px;font-weight:600;margin-right:-4px;border:2px solid var(--card)}
+.who{display:inline-flex;align-items:center;gap:6px}
+.n{font-size:13px;color:var(--mute);margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.warn{color:var(--warn);font-size:13px;margin-top:4px}.late{color:var(--bad)}
+.empty{color:var(--mute);font-size:14px;padding:8px}
+.pane{padding:16px max(3vw,16px) 28px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:500;white-space:nowrap}th[data-k]{cursor:pointer}tbody tr[data-id]{cursor:pointer}tbody tr[data-id]:hover{background:var(--lane)}
+.scroll{overflow-x:auto}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.box{background:var(--lane);border-radius:12px;padding:12px}.box h3{margin:0 0 8px;font-size:17px;display:flex;justify-content:space-between}
+.item{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;cursor:pointer}
+.item small{color:var(--mute)}
+.tk{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.tk.done span{text-decoration:line-through;color:var(--mute)}
+dialog{border:0;border-radius:14px;padding:0;max-width:640px;width:calc(100% - 24px);background:var(--card);color:var(--ink);box-shadow:0 20px 60px #0005;max-height:92vh}
+dialog::backdrop{background:#0006}
+form.dl{padding:20px 22px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+form.dl h2{grid-column:1/-1;margin:0;font-size:22px}.full{grid-column:1/-1}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+fieldset{grid-column:1/-1;border:1px solid var(--line);border-radius:8px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:6px 16px}
+fieldset legend{font-size:13px;color:var(--mute);padding:0 4px}fieldset label{flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-size:15px;min-height:36px}
+.act{grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px}.act ul{padding-left:18px;margin:6px 0;max-height:180px;overflow:auto}.act li{font-size:14px}
+.row{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hint{grid-column:1/-1;font-size:13px;color:var(--mute);margin:0}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30;max-width:90vw}#toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+@media(max-width:600px){.bar{position:static}#q{width:100%}.board{grid-auto-columns:86%}form.dl{grid-template-columns:1fr}table{font-size:13px}}
+</style></head><body>
+<div id="login" class="hide" style="position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:20px"><form id="lform" style="width:min(380px,100%);display:grid;gap:12px"><h1>Leads +Partners</h1><p style="margin:0;color:var(--mute)">Entrá con tu mail y tu contraseña.</p><label>Mail<input id="lmail" type="email" autocomplete="username" required></label><label>Contraseña<input id="lpass" type="password" autocomplete="current-password" required></label><button class="btn pri" id="lbtn">Entrar</button><p id="lerr" style="color:var(--bad);margin:0;min-height:1.4em"></p></form></div>
+<header><div><h1>Leads +Partners</h1><p id="src">Cargando…</p></div>
+<div class="kpis" id="kpis"></div>
+<div class="row" style="gap:8px;align-items:end"><label style="min-width:150px">Yo soy<select id="me" disabled></select></label><button class="btn" id="logout" title="Salir">Salir</button></div></header>
+<nav role="tablist" id="tabs">
+<button role="tab" data-v="board" aria-selected="true">Tablero</button>
+<button role="tab" data-v="table" aria-selected="false">Tabla</button>
+<button role="tab" data-v="follow" aria-selected="false">Seguimientos<span class="badge hide" id="bdg"></span></button>
+<button role="tab" data-v="tasks" aria-selected="false">Tareas</button>
+<button role="tab" data-v="team" aria-selected="false">Equipo</button>
+</nav>
+<div class="bar" role="toolbar" aria-label="Filtros y acciones">
+<input type="search" id="q" placeholder="Buscar…" aria-label="Buscar">
+<select id="fown" aria-label="Filtrar por persona"></select>
+<select id="ftag" aria-label="Filtrar por etiqueta"></select><select id="fproj" aria-label="Filtrar por proyecto"></select><span id="modes" class="row" style="gap:6px"></span>
+<span class="sp"></span>
+<button class="btn pri" id="add">+ Nuevo lead</button>
+<button class="btn" id="ghsave" title="Guardar ahora">Guardar ahora</button>
+<button class="btn" id="more" aria-haspopup="dialog">Datos…</button>
+</div>
+<main id="view"></main>
+<dialog id="dlg"><form class="dl" id="frm" method="dialog"></form></dialog>
+<div id="toast" role="status"></div>
+<script>
+{
+const EMBED={"leads": [], "equipo": [{"id": "sasan", "rol": "Socio", "color": "#00a862", "corto": "Sasan", "email": "", "activo": true, "nombre": "Sasan Maniei"}, {"id": "juan", "rol": "Socio", "color": "#2f6fde", "corto": "Juan", "email": "juan@maspartners.com.ar", "activo": true, "nombre": "Juan Fornaguera"}, {"id": "jorge", "rol": "Socio", "color": "#d97715", "corto": "Jorge", "email": "", "activo": true, "nombre": "Jorge Moreno"}, {"id": "flor", "rol": "Agencia (LinkedIn)", "color": "#8a4fd8", "corto": "Flor", "email": "", "activo": true, "nombre": "Flor Cardinale"}, {"id": "sol", "rol": "PM", "color": "#f59e0b", "corto": "Sol", "email": "", "activo": true, "nombre": "Soledad Angeletti"}, {"id": "natalia", "rol": "SME", "color": "#f472b6", "corto": "Natalia", "email": "", "activo": true, "nombre": "Natalia Goos"}], "etapas": [{"id": "nuevo", "nombre": "Nuevo"}, {"id": "contactado", "nombre": "Contactado"}, {"id": "conversacion", "nombre": "En conversación"}, {"id": "propuesta", "nombre": "Propuesta enviada"}, {"id": "negociacion", "nombre": "Negociación"}, {"id": "ganado", "nombre": "Cerrado ganado"}, {"id": "perdido", "nombre": "Cerrado perdido"}, {"id": "viaja", "nombre": "Viaja confirmado"}], "tareas": [], "version": 4, "borrados": [], "proyectos": [], "actualizado": "2026-12-11"};
+const K_DATA='mp-leads-v5',K_ME='mp-leads-me',K_GH='mp-leads-gh';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const loc=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString()};const today=()=>loc().slice(0,10);
+const now=()=>new Date().toISOString();
+const addDays=(d,n)=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return x.toISOString().slice(0,10)};
+const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let DB,dirty=false,sha=null,view='board',q='',fown='todos',ftag='',sortK='etapa',sortD=1,me=ls.get(K_ME)||'';
+
+let mode='all',fproj='';
+const STAGES=[['nuevo','Nuevo'],['contactado','Contactado'],['conversacion','En conversación'],['propuesta','Propuesta enviada'],['negociacion','Negociación'],['ganado','Cerrado ganado'],['perdido','Cerrado perdido'],['viaja','Viaja confirmado']].map(([id,nombre])=>({id,nombre}));
+const CLOSED=['ganado','perdido','viaja'];
+const SERVICES=['Fintech Week','CxInternacionalización','CxInnovacion','Academy'];const SVC_C={'Fintech Week':'#6366f1','CxInternacionalización':'#0ea5e9','CxInnovacion':'#8b5cf6','Academy':'#10b981'};const CAT_C={A:'#ef4444',B:'#f97316',C:'#eab308'};
+
+/* ---------- modelo ---------- */
+const DEF_TEAM=[{id:'sasan',nombre:'Sasan Maniei',corto:'Sasan',color:'#00a862'},{id:'juan',nombre:'Juan Fornaguera Sempe',corto:'Juan',color:'#2f6fde'},{id:'jorge',nombre:'Jorge Moreno',corto:'Jorge',color:'#d97715'}];
+function normalize(d){
+ if(!d||!Array.isArray(d.leads))throw new Error('formato');
+ if(!d.equipo){ // archivo viejo (v1): responsable con nombre
+  d.equipo=DEF_TEAM.map(p=>({...p,email:'',rol:'Socio',activo:true}));
+  const m={Sasan:'sasan',Juan:'juan',Jorge:'jorge'};
+  d.leads.forEach(l=>{const c=l.responsable=='Campaña 2027';l.etiquetas=c?['Campaña 2027']:[];l.responsable=m[l.responsable]||'';l.seguidores=[]});
+  d.etapas=d.etapas||EMBED.etapas;d.tareas=(d.recordatorios||[]).map((t,i)=>({id:i+1,texto:t,responsable:'',hecho:false}));delete d.recordatorios;
+ }
+ d.version=4;d.borrados=d.borrados||[];d.tareas=d.tareas||[];d.etapas=STAGES;d.proyectos=d.proyectos||[];
+ d.leads.forEach(l=>{l.seguidores=l.seguidores||[];l.etiquetas=l.etiquetas||[];l.actividad=l.actividad||[];l.proximaFecha=l.proximaFecha||'';l.mod=l.mod||l.creado||'2026-12-02';l.servicios=l.servicios||[];l.proyectos=l.proyectos||[];if(l.categoria==null){const c=String(l.prioridad||'').charAt(0);l.categoria=['A','B','C'].includes(c)?c:''}if(!STAGES.some(s=>s.id==l.etapa))l.etapa='nuevo';l.proyectos.forEach(x=>{if(!d.proyectos.includes(x))d.proyectos.push(x)})});d.proyectos.sort();
+ return d;
+}
+const person=id=>DB.equipo.find(p=>p.id==id);
+const pname=id=>person(id)?.corto||person(id)?.nombre||'Sin asignar';
+const av=id=>{const p=person(id);if(!p)return'';const ini=(p.corto||p.nombre).split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();return`<span class="av" style="background:${esc(p.color||'#888')}" title="${esc(p.nombre)}">${esc(ini)}</span>`};
+const LAB=()=>Object.fromEntries(DB.etapas.map(e=>[e.id,e.nombre]));
+const OPEN=()=>DB.etapas.map(e=>e.id).filter(x=>!CLOSED.includes(x));
+function log(l,t){l.actividad.unshift({fecha:loc().slice(0,16).replace('T',' '),autor:me,texto:t})}
+function touch(l){l.mod=now();l.fecha=today()}
+
+/* ---------- ingreso (mail + contraseña) y guardado en Supabase ---------- */
+const SB_URL='https://phjiuommgudbwywuumvs.supabase.co',SB_KEY='sb_publishable_Oq_4uJ9TVFv6LkQe6Dirdg_P7bUWImT';
+const K_AUTH='mp-auth';
+let auth=ls.get(K_AUTH),ROL='',ver=null,saving=false,sbErr='',online=false;
+const ghReady=()=>true;
+const isTotal=()=>ROL==='total';
+const dataKey=()=>'mp-leads-v6:'+(auth&&auth.email||'');
+function setAuth(j,email){auth={access:j.access_token,refresh:j.refresh_token,exp:Date.now()+((j.expires_in||3600)-60)*1000,email:email||auth&&auth.email};ls.set(K_AUTH,auth)}
+async function token(){
+ if(!auth)throw new Error('login');
+ if(Date.now()<auth.exp)return auth.access;
+ const r=await fetch(`${SB_URL}/auth/v1/token?grant_type=refresh_token`,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:auth.refresh})});
+ if(!r.ok){logout(true);throw new Error('login')}
+ setAuth(await r.json());return auth.access}
+async function rpc(fn,body){
+ const t=await token();
+ const r=await fetch(`${SB_URL}/rest/v1/rpc/${fn}`,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(body||{}),cache:'no-store'});
+ const txt=await r.text();let j=null;try{j=txt?JSON.parse(txt):null}catch(e){}
+ if(!r.ok){const m=(j&&j.message)||txt||'';
+  if(/sin_acceso/.test(m))throw new Error('tu mail no tiene acceso al CRM. Pedile a Sasan que te agregue.');
+  if(r.status==401){logout(true);throw new Error('login')}
+  if(r.status==404)throw new Error('falta correr el SQL de perfiles en Supabase.');
+  throw new Error('Supabase respondió '+r.status+'.')}
+ return j}
+async function sbGet(){const j=await rpc('crm_leer');ROL=j.rol;me=j.miembro;
+ return{db:j.data?normalize(j.data):null,version:j.version}}
+function merge(remote,local){ // por lead gana la edición más reciente; las bajas se respetan
+ const del=new Set([...(remote.borrados||[]),...(local.borrados||[])]);const m=new Map();
+ for(const l of [...remote.leads,...local.leads]){if(del.has(l.id))continue;const o=m.get(l.id);if(!o||String(l.mod)>String(o.mod))m.set(l.id,l)}
+ const byId=(a,b)=>{const x=new Map(a.map(i=>[i.id,i]));b.forEach(i=>x.set(i.id,i));return[...x.values()]};
+ return{...remote,...local,borrados:[...del],leads:[...m.values()].sort((a,b)=>a.id-b.id),equipo:byId(remote.equipo,local.equipo),tareas:byId(remote.tareas||[],local.tareas||[]),proyectos:[...new Set([...(remote.proyectos||[]),...(local.proyectos||[])])].sort()}}
+function persist(){DB.actualizado=today();dirty=true;ls.set(dataKey(),{db:DB,dirty:true,ver});status();debounceSave()}
+let dt;function debounceSave(){clearTimeout(dt);dt=setTimeout(()=>sbSave(true),1200)}
+function status(msg){const s=$('src');s.className=dirty?'dirty':'';
+ if(!msg&&sbErr){s.className='err';s.textContent='⚠ No se guardó: '+sbErr+' Tus cambios siguen en este navegador y se suben solos cuando vuelva la conexión.';return}
+ s.textContent=msg||((online?(isTotal()?'Acceso total':'Tus leads'):'Sin conexión con la base')+(dirty?' · guardando…':' · al día')+` · ${DB.leads.length} leads`);
+ $('ghsave').classList.toggle('hide',!dirty)}
+async function sbSave(quiet){if(saving||!auth)return;saving=true;
+ try{for(let i=0;i<3;i++){
+  const sent=JSON.stringify(DB);
+  const j=await rpc('crm_guardar',{nuevo:DB,ver});
+  if(j&&j.ok){ver=j.version;sbErr='';online=true;
+   if(!isTotal()){const r=await sbGet();if(JSON.stringify(DB)===sent){DB=r.db||DB;ver=r.version;dirty=false}else{DB=merge(r.db,DB);ver=r.version}} // trae los ids definitivos
+   else if(JSON.stringify(DB)===sent)dirty=false;
+   ls.set(dataKey(),{db:DB,dirty,ver});status();if(!quiet)toast('Guardado');render();if(dirty)debounceSave();return}
+  const rem=await sbGet();if(rem.db)DB=merge(rem.db,DB);ver=rem.version; // alguien guardó antes: combinar y reintentar
+ }throw new Error('no se pudo combinar con los cambios de otra persona.')}
+ catch(e){if(e.message==='login'){showLogin();return}sbErr=e.message==='Failed to fetch'?'no hay conexión con la base.':e.message;status();if(!quiet)toast('No se guardó: '+sbErr)}finally{saving=false}}
+async function refresh(){if(!auth||dirty||saving||document.hidden||($('dlg')&&$('dlg').open))return;
+ try{const r=await sbGet();online=true;if(r.db&&r.version!==ver){DB=r.db;ver=r.version;ls.set(dataKey(),{db:DB,dirty:false,ver});render()}status()}catch(e){if(e.message==='login')showLogin()}}
+async function load(){
+ const local=ls.get(dataKey());
+ try{const r=await sbGet();online=true;
+  if(local&&local.dirty&&local.db){DB=r.db?merge(r.db,normalize(local.db)):normalize(local.db);ver=r.version;dirty=true;status();sbSave(true);return}
+  if(r.db){DB=r.db;ver=r.version;dirty=false;ls.set(dataKey(),{db:DB,dirty:false,ver});status();return}
+  DB=normalize(structuredClone(EMBED));ver=null;status('La base está vacía.');return
+ }catch(e){if(e.message==='login')throw e;sbErr=e.message==='Failed to fetch'?'no hay conexión con la base.':e.message}
+ if(local&&local.db){DB=normalize(local.db);ver=local.ver??null;dirty=!!local.dirty}else DB=normalize(structuredClone(EMBED));
+ status();
+}
+function logout(silent){try{localStorage.removeItem(K_AUTH)}catch(e){}auth=null;ROL='';if(!silent)location.reload()}
+function showLogin(msg){const L=$('login');L.classList.remove('hide');$('lerr').textContent=msg||'';setTimeout(()=>$('lmail').focus(),50)}
+async function doLogin(e){e.preventDefault();const email=$('lmail').value.trim().toLowerCase(),pass=$('lpass').value;$('lbtn').disabled=true;$('lerr').textContent='';
+ try{const r=await fetch(`${SB_URL}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({email,password:pass})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(/invalid/i.test(j.error_description||j.msg||j.error||'')?'Mail o contraseña incorrectos.':(j.error_description||j.msg||'No se pudo entrar.'));
+  setAuth(j,email);$('login').classList.add('hide');$('lpass').value='';await start()}
+ catch(err){$('lerr').textContent=err.message==='Failed to fetch'?'Sin conexión. Probá de nuevo.':err.message}finally{$('lbtn').disabled=false}}
+setInterval(()=>{if(!auth)return;if(dirty&&!saving)sbSave(true);else refresh()},30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+
+/* ---------- filtros ---------- */
+function vis(l){
+ if(fown=='mis'&&!(l.responsable==me||l.seguidores.includes(me)))return false;
+ if(fown=='sin'&&l.responsable)return false;
+ if(!['todos','mis','sin'].includes(fown)&&!(l.responsable==fown||l.seguidores.includes(fown)))return false;
+ if(ftag&&!l.etiquetas.includes(ftag))return false;
+ if(mode=='fintech'&&!l.servicios.includes('Fintech Week'))return false;
+ if(mode=='proyectos'&&!(l.proyectos.length||l.servicios.some(s=>s!='Fintech Week')))return false;
+ if(fproj&&!l.proyectos.includes(fproj))return false;
+ if(q){const t=[l.empresa,l.contactos,l.pais,l.notas,l.proximo,l.etiquetas.join(' '),l.proyectos.join(' '),pname(l.responsable)].join(' ').toLowerCase();if(!t.includes(q))return false}
+ return true}
+function fillSelects(){
+ const act=DB.equipo.filter(p=>p.activo!==false);
+ $('me').innerHTML=act.filter(p=>p.id==me).map(p=>`<option value="${esc(p.id)}" ${p.id==me?'selected':''}>${esc(p.nombre)}</option>`).join('');
+ $('fown').innerHTML=[['todos','Todo el equipo'],['mis','Mis leads'],['sin','Sin asignar']].concat(act.map(p=>[p.id,p.corto||p.nombre])).map(([v,n])=>`<option value="${esc(v)}" ${v==fown?'selected':''}>${esc(n)}</option>`).join('');
+ const tags=[...new Set(DB.leads.flatMap(l=>l.etiquetas))].sort();
+ $('ftag').innerHTML='<option value="">Todas las etiquetas</option>'+tags.map(t=>`<option ${t==ftag?'selected':''}>${esc(t)}</option>`).join('');
+ $('fproj').innerHTML='<option value="">Todos los proyectos</option>'+DB.proyectos.map(t=>`<option ${t==fproj?'selected':''}>${esc(t)}</option>`).join('');
+ $('modes').innerHTML=[['all','Todos'],['fintech','Fintech Week'],['proyectos','Proyectos']].map(([v,n])=>`<button class="chip" data-m="${v}" aria-pressed="${v==mode}">${n}</button>`).join('');
+}
+function due(l){if(!l.proximaFecha||CLOSED.includes(l.etapa))return'';const t=today();return l.proximaFecha<t?'late':l.proximaFecha==t?'hoy':''}
+
+/* ---------- vistas ---------- */
+function cardHTML(l){const d=due(l);
+ return`<button class="card" draggable="true" data-id="${l.id}"><b>${esc(l.empresa)}</b><div class="meta"><span class="who">${av(l.responsable)}${l.seguidores.map(av).join('')}</span><span>${esc(pname(l.responsable))}</span>${l.categoria?`<span class="svc" style="--c:${CAT_C[l.categoria]}">${esc(l.categoria)}</span>`:''}${l.pais?`<span>${esc(l.pais)}</span>`:''}</div>${(l.proyectos.length||l.servicios.length)?`<div class="meta">${l.proyectos.map(x=>`<span class="proj">${esc(x)}</span>`).join('')}${l.servicios.map(s=>`<span class="svc" style="--c:${SVC_C[s]||'#888'}">${esc(s)}</span>`).join('')}</div>`:''}${l.proximaFecha?`<div class="meta ${d=='late'?'late':''}">Seguimiento: ${esc(l.proximaFecha)}${d=='late'?' · vencido':d=='hoy'?' · hoy':''}</div>`:''}${l.notas?`<div class="n">${esc(l.notas)}</div>`:''}${l.revisar?`<div class="warn">● ${esc(l.revisar)}</div>`:''}</button>`}
+function render(){
+ fillSelects();const lab=LAB(),L=DB.leads,V=$('view');
+ $('kpis').innerHTML=DB.etapas.map(e=>`<div><span class="num">${L.filter(l=>l.etapa==e.id).length}</span><small>${esc(e.nombre)}</small></div>`).join('');
+ const mine=l=>!me||l.responsable==me||l.seguidores.includes(me);
+ const late=L.filter(l=>due(l)&&mine(l)).length;$('bdg').textContent=late;$('bdg').classList.toggle('hide',!late);
+ document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v==view));
+ if(view=='board'){V.className='board';
+  V.innerHTML=DB.etapas.map(e=>{const cs=L.filter(l=>l.etapa==e.id&&vis(l));return`<section class="lane" data-s="${esc(e.id)}"><h2>${esc(e.nombre)} <span>${cs.length}</span></h2>${cs.map(cardHTML).join('')||'<div class="empty">Sin leads</div>'}</section>`}).join('')}
+ else if(view=='table'){V.className='pane scroll';const ord=Object.fromEntries(DB.etapas.map((e,i)=>[e.id,i]));
+  const val=(l,k)=>k=='etapa'?ord[l.etapa]:k=='responsable'?pname(l.responsable).toLowerCase():String(l[k]||'').toLowerCase();
+  const rows=L.filter(vis).sort((a,b)=>{const x=val(a,sortK),y=val(b,sortK);return(x>y?1:x<y?-1:0)*sortD});
+  const C=[['empresa','Empresa'],['etapa','Etapa'],['responsable','Responsable'],['seg','Siguen'],['categoria','Cat.'],['proy','Proyectos'],['pais','País'],['proximo','Próximo paso'],['proximaFecha','Seguimiento'],['fecha','Últ. cambio']];
+  V.innerHTML=`<table><thead><tr>${C.map(([k,n])=>`<th ${!['seg','proy'].includes(k)?`data-k="${k}"`:''}>${n}${sortK==k?(sortD>0?' ↑':' ↓'):''}</th>`).join('')}</tr></thead><tbody>${rows.map(l=>`<tr data-id="${l.id}"><td><b>${esc(l.empresa)}</b></td><td>${esc(lab[l.etapa])}</td><td>${esc(pname(l.responsable))}</td><td>${l.seguidores.map(av).join('')}</td><td>${esc(l.categoria)}</td><td>${l.proyectos.map(x=>`<span class="proj">${esc(x)}</span>`).join(' ')}</td><td>${esc(l.pais)}</td><td>${esc(l.proximo)}</td><td class="${due(l)=='late'?'late':''}">${esc(l.proximaFecha)}</td><td>${esc(l.fecha)}</td></tr>`).join('')}</tbody></table><p class="empty">${rows.length} leads</p>`}
+ else if(view=='follow'){V.className='pane';const t=today(),w=addDays(t,7),open=OPEN();
+  const base=L.filter(l=>vis(l)&&!CLOSED.includes(l.etapa));
+  const g=[['Vencidos',base.filter(l=>l.proximaFecha&&l.proximaFecha<t)],['Hoy',base.filter(l=>l.proximaFecha==t)],['Próximos 7 días',base.filter(l=>l.proximaFecha>t&&l.proximaFecha<=w)],['Activos sin fecha de seguimiento',base.filter(l=>!l.proximaFecha&&l.etapa!='nuevo'&&open.includes(l.etapa))]];
+  V.innerHTML=`<p class="empty">Usá el filtro “Mis leads” para ver solo lo tuyo. Poné una fecha de seguimiento en cada lead para que aparezca acá.</p><div class="cols">${g.map(([n,xs])=>`<section class="box"><h3>${n}<span>${xs.length}</span></h3>${xs.sort((a,b)=>String(a.proximaFecha).localeCompare(String(b.proximaFecha))).map(l=>`<div class="item" data-id="${l.id}"><b>${esc(l.empresa)}</b> <small>· ${esc(lab[l.etapa])}</small><br><small>${av(l.responsable)} ${esc(pname(l.responsable))}${l.proximaFecha?' · '+esc(l.proximaFecha):''} · ${esc(l.proximo||'Sin próximo paso')}</small></div>`).join('')||'<div class="empty">Nada por acá</div>'}</section>`).join('')}</div>`}
+ else if(view=='tasks'){V.className='pane';const ts=DB.tareas.filter(x=>fown=='todos'?true:fown=='sin'?!x.responsable:fown=='mis'?x.responsable==me:x.responsable==fown);
+  V.innerHTML=`<form id="tf" class="row" style="margin-bottom:12px"><input id="tt" placeholder="Nueva tarea o recordatorio" style="flex:1" required aria-label="Nueva tarea"><select id="tr" aria-label="Responsable"><option value="">Sin asignar</option>${DB.equipo.filter(p=>p.activo!==false).map(p=>`<option value="${esc(p.id)}" ${p.id==me?'selected':''}>${esc(p.corto||p.nombre)}</option>`).join('')}</select><button class="btn pri">Agregar</button></form>${ts.map(x=>`<div class="tk ${x.hecho?'done':''}"><input type="checkbox" data-t="${x.id}" ${x.hecho?'checked':''} aria-label="Hecha"><span style="flex:1">${esc(x.texto)}</span>${av(x.responsable)}<small>${esc(pname(x.responsable))}</small><button class="btn sm del" data-tdel="${x.id}">Borrar</button></div>`).join('')||'<p class="empty">Sin tareas</p>'}`;
+  $('tf').onsubmit=e=>{e.preventDefault();DB.tareas.push({id:Math.max(0,...DB.tareas.map(x=>x.id))+1,texto:$('tt').value.trim(),responsable:$('tr').value,hecho:false});persist();render()}}
+ else if(view=='team'){V.className='pane scroll';
+  const cnt=id=>[L.filter(l=>l.responsable==id&&!CLOSED.includes(l.etapa)).length,L.filter(l=>l.seguidores.includes(id)).length,L.filter(l=>(l.responsable==id||l.seguidores.includes(id))&&due(l)=='late').length];
+  V.innerHTML=`<div class="row" style="margin-bottom:12px"><button class="btn pri" id="addp">+ Sumar persona</button><span class="empty">Las personas que sumes aparecen como responsables y seguidores de los leads. Todos entran por la misma dirección y ven los mismos leads; no hace falta cuenta.</span></div><table><thead><tr><th>Persona</th><th>Rol</th><th>Email</th><th>A cargo</th><th>Sigue</th><th>Vencidos</th><th>Estado</th></tr></thead><tbody>${DB.equipo.map(p=>{const[c,s,v]=cnt(p.id);return`<tr data-p="${esc(p.id)}" style="cursor:pointer"><td>${av(p.id)} ${esc(p.nombre)}</td><td>${esc(p.rol)}</td><td>${esc(p.email)}</td><td>${c}</td><td>${s}</td><td class="${v?'late':''}">${v}</td><td>${p.activo===false?'Inactiva':'Activa'}</td></tr>`}).join('')}</tbody></table>`;
+  if(isTotal())$('addp').onclick=()=>editPerson(null);else $('addp').remove()}
+}
+
+/* ---------- edición de lead ---------- */
+const F=[['empresa','Empresa',1],['etapa','Etapa'],['responsable','Responsable'],['pais','País'],['proximaFecha','Próximo seguimiento'],['proximo','Próximo paso',1],['contactos','Contactos',1,1],['notas','Qué hay',1,1],['etiquetas','Etiquetas (separadas por coma)',1],['fuente','Fuente',1],['revisar','A revisar',1]];
+function editLead(id){
+ const isNew=id==null,l=isNew?{id:isTotal()?Math.max(0,...DB.leads.map(x=>x.id),...DB.borrados)+1:Date.now(),etapa:'nuevo',responsable:me,seguidores:[],etiquetas:[],servicios:mode=='fintech'?['Fintech Week']:[],proyectos:fproj?[fproj]:[],categoria:'',actividad:[],proximaFecha:'',creado:today()}:DB.leads.find(x=>x.id==id);
+ const team=DB.equipo.filter(p=>p.activo!==false||p.id==l.responsable||l.seguidores.includes(p.id)),f=$('frm');
+ const fld=([k,n,full,ta])=>`<label class="${full?'full':''}">${n}${k=='etapa'?`<select name="etapa">${DB.etapas.map(e=>`<option value="${esc(e.id)}" ${e.id==l.etapa?'selected':''}>${esc(e.nombre)}</option>`).join('')}</select>`:k=='responsable'?`<select name="responsable"><option value="">Sin asignar</option>${team.map(p=>`<option value="${esc(p.id)}" ${p.id==l.responsable?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select>`:ta?`<textarea name="${k}">${esc(l[k])}</textarea>`:`<input name="${k}" ${k=='proximaFecha'?'type="date"':''} value="${esc(k=='etiquetas'?l.etiquetas.join(', '):l[k])}" ${k=='empresa'?'required':''}>`}</label>`;
+ f.innerHTML=`<h2>${isNew?'Nuevo lead':esc(l.empresa)}</h2>${F.slice(0,6).map(fld).join('')}<fieldset><legend>Servicio de interés</legend>${SERVICES.map(s=>`<label><input type="checkbox" name="svc" value="${esc(s)}" ${l.servicios.includes(s)?'checked':''}><span class="svc" style="--c:${SVC_C[s]}">${esc(s)}</span></label>`).join('')}</fieldset><fieldset><legend>Proyectos (ej. el lead es CMF y el proyecto Vmetrix)</legend>${DB.proyectos.map(x=>`<label><input type="checkbox" name="proj" value="${esc(x)}" ${l.proyectos.includes(x)?'checked':''}><span class="proj">${esc(x)}</span></label>`).join('')}<input name="newproj" placeholder="+ Nuevo proyecto (separá con coma)" style="flex:1;min-width:200px"></fieldset><fieldset><legend>Categoría</legend>${['','A','B','C'].map(x=>`<label><input type="radio" name="cat" value="${x}" ${l.categoria==x?'checked':''}>${x||'Sin categoría'}</label>`).join('')}</fieldset><fieldset><legend>También hacen seguimiento</legend>${team.map(p=>`<label><input type="checkbox" name="seg" value="${esc(p.id)}" ${l.seguidores.includes(p.id)?'checked':''}>${esc(p.corto||p.nombre)}</label>`).join('')}</fieldset>${F.slice(6).map(fld).join('')}`
+ +(isNew?'':`<div class="act"><b>Actividad</b><div class="row" style="margin-top:6px"><input id="nota" placeholder="Llamada, mail, reunión…" style="flex:1" aria-label="Nueva nota"><button type="button" class="btn" id="addn">Anotar</button></div><ul>${l.actividad.map(a=>`<li>${esc(a.fecha)} · <b>${esc(pname(a.autor)=='Sin asignar'?'':pname(a.autor))}</b> ${esc(a.texto)}</li>`).join('')||'<li>Sin actividad</li>'}</ul></div>`)
+ +`<div class="row"><button class="btn pri" value="ok">Guardar</button><button class="btn" value="cancel" formnovalidate>Cancelar</button><span class="sp"></span>${isNew?'':'<button type="button" class="btn del" id="del">Eliminar</button>'}</div>`;
+ f.onsubmit=e=>{if(e.submitter&&e.submitter.value=='cancel')return;const fd=new FormData(f),prev={...l};
+  F.forEach(([k])=>{const v=String(fd.get(k)??'').trim();l[k]=k=='etiquetas'?v.split(',').map(s=>s.trim()).filter(Boolean):v});
+  l.seguidores=fd.getAll('seg').filter(s=>s!=l.responsable);l.servicios=fd.getAll('svc');l.categoria=String(fd.get('cat')||'');
+  const np=String(fd.get('newproj')||'').split(',').map(s=>s.trim()).filter(Boolean);np.forEach(x=>{if(!DB.proyectos.includes(x))DB.proyectos.push(x)});DB.proyectos.sort();l.proyectos=[...new Set([...fd.getAll('proj'),...np])];
+  if(isNew){log(l,'Creó el lead');DB.leads.push(l)}else{
+   if(prev.etapa!=l.etapa)log(l,`Etapa: ${LAB()[prev.etapa]} → ${LAB()[l.etapa]}`);
+   if(prev.responsable!=l.responsable)log(l,`Responsable: ${pname(prev.responsable)} → ${pname(l.responsable)}`);
+   if(prev.proximaFecha!=l.proximaFecha&&l.proximaFecha)log(l,`Seguimiento para el ${l.proximaFecha}`)}
+  touch(l);persist();render();toast('Guardado')};
+ if(!isNew){$('addn').onclick=()=>{const v=$('nota').value.trim();if(!v)return;if(!me){toast('Elegí quién sos arriba a la derecha');return}log(l,v);touch(l);persist();editLead(id);render()};
+  $('del').onclick=()=>{const b=$('del');if(b.dataset.c){DB.leads=DB.leads.filter(x=>x.id!=id);DB.borrados.push(id);persist();$('dlg').close();render();toast('Eliminado')}else{b.dataset.c=1;b.textContent='¿Seguro? Tocá de nuevo'}}}
+ if(!$('dlg').open)$('dlg').showModal()}
+
+/* ---------- equipo ---------- */
+function editPerson(id){const isNew=id==null,p=isNew?{id:'',nombre:'',corto:'',email:'',rol:'',color:'#'+((Math.random()*0xffffff)|0).toString(16).padStart(6,'0'),activo:true}:person(id),f=$('frm');
+ f.innerHTML=`<h2>${isNew?'Sumar persona':esc(p.nombre)}</h2><label class="full">Nombre completo<input name="nombre" required value="${esc(p.nombre)}"></label><label>Nombre corto<input name="corto" value="${esc(p.corto)}" placeholder="Como aparece en las tarjetas"></label><label>Rol<input name="rol" value="${esc(p.rol)}" placeholder="Socio, agencia, ventas…"></label><label>Email<input name="email" type="email" value="${esc(p.email)}"></label><label>Color<input name="color" type="color" value="${esc(p.color)}"></label><label class="full" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" name="activo" ${p.activo!==false?'checked':''}> Activa (si la desactivás, sus leads quedan pero no aparece para asignar)</label><div class="row"><button class="btn pri" value="ok">Guardar</button><button class="btn" value="cancel" formnovalidate>Cancelar</button></div>`;
+ f.onsubmit=e=>{if(e.submitter&&e.submitter.value=='cancel')return;const fd=new FormData(f);const nombre=String(fd.get('nombre')).trim();
+  const x={...p,nombre,corto:String(fd.get('corto')).trim()||nombre.split(' ')[0],rol:String(fd.get('rol')).trim(),email:String(fd.get('email')).trim(),color:String(fd.get('color')),activo:fd.get('activo')=='on'};
+  if(isNew){let base=nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'persona',idn=base,i=2;while(person(idn))idn=base+'-'+i++;x.id=idn;DB.equipo.push(x)}else Object.assign(p,x);
+  persist();render();toast(isNew?nombre+' sumada al equipo':'Guardado')};
+ $('dlg').showModal()}
+
+/* ---------- datos / GitHub ---------- */
+function dl(name,txt,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove()}
+function dataDialog(){const f=$('frm');
+ f.innerHTML=`<h2>Datos</h2><p class="hint">Los leads se guardan solos en la base de +Partners (la misma que usa la plataforma) y todo el equipo ve lo mismo. Acá podés bajar una copia o cargar un archivo.</p>
+ <div class="row"><button type="button" class="btn" id="exj">Exportar JSON</button><button type="button" class="btn" id="exc">Exportar CSV</button>${isTotal()?'<label class="btn" style="flex-direction:row;color:var(--ink)">Importar JSON<input type="file" id="imp" accept=".json" hidden></label>':''}<span class="sp"></span><button class="btn" value="cancel" formnovalidate>Cerrar</button></div>`;
+ f.onsubmit=e=>{};
+ $('exj').onclick=()=>dl('leads.json',JSON.stringify(DB,null,1),'application/json');
+ $('exc').onclick=()=>{const lab=LAB(),H=['Empresa','Etapa','Responsable','Siguen','Categoría','Proyectos','Servicios','Etiquetas','Contactos','País','Notas','Próximo paso','Próximo seguimiento','Fuente','Última fecha','A revisar'],c=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
+  dl('leads.csv','﻿'+[H.map(c).join(',')].concat(DB.leads.map(l=>[l.empresa,lab[l.etapa],pname(l.responsable),l.seguidores.map(pname).join(' / '),l.categoria,l.proyectos.join(' / '),l.servicios.join(' / '),l.etiquetas.join(' / '),l.contactos,l.pais,l.notas,l.proximo,l.proximaFecha,l.fuente,l.fecha,l.revisar].map(c).join(','))).join('\n'),'text/csv')};
+ if($('imp'))$('imp').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{DB=normalize(JSON.parse(await file.text()));persist();render();toast('Importados '+DB.leads.length+' leads')}catch(err){toast('Ese archivo no es un leads.json válido')}};
+ $('dlg').showModal()}
+
+/* ---------- eventos ---------- */
+const V=$('view');
+V.addEventListener('dragstart',e=>{const c=e.target.closest('.card');if(c)e.dataTransfer.setData('text/plain',c.dataset.id)});
+V.addEventListener('dragover',e=>{const l=e.target.closest('.lane');if(l){e.preventDefault();V.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));l.classList.add('over')}});
+V.addEventListener('drop',e=>{const ln=e.target.closest('.lane');if(!ln)return;e.preventDefault();const l=DB.leads.find(z=>z.id==e.dataTransfer.getData('text/plain'));
+ if(l&&l.etapa!=ln.dataset.s){log(l,`Etapa: ${LAB()[l.etapa]} → ${LAB()[ln.dataset.s]}`);l.etapa=ln.dataset.s;touch(l);persist();toast(l.empresa+' → '+LAB()[l.etapa])}render()});
+V.addEventListener('click',e=>{const th=e.target.closest('th[data-k]');if(th){const k=th.dataset.k;sortD=sortK==k?-sortD:1;sortK=k;render();return}
+ const cb=e.target.closest('[data-t]');if(cb){const t=DB.tareas.find(x=>x.id==cb.dataset.t);t.hecho=cb.checked;persist();render();return}
+ const td=e.target.closest('[data-tdel]');if(td){DB.tareas=DB.tareas.filter(x=>x.id!=td.dataset.tdel);persist();render();return}
+ const pp=e.target.closest('[data-p]');if(pp){if(isTotal())editPerson(pp.dataset.p);return}
+ const c=e.target.closest('[data-id]');if(c)editLead(+c.dataset.id)});
+$('tabs').onclick=e=>{const b=e.target.closest('[data-v]');if(b){view=b.dataset.v;render()}};
+$('logout').onclick=()=>logout();$('lform').onsubmit=doLogin;
+$('fown').onchange=e=>{fown=e.target.value;if(fown=='mis'&&!me)toast('Elegí quién sos arriba a la derecha');render()};
+$('ftag').onchange=e=>{ftag=e.target.value;render()};
+$('fproj').onchange=e=>{fproj=e.target.value;render()};
+$('modes').onclick=e=>{const b=e.target.closest('[data-m]');if(b){mode=b.dataset.m;render()}};
+$('q').oninput=e=>{q=e.target.value.trim().toLowerCase();render()};
+$('add').onclick=()=>editLead(null);
+$('ghsave').onclick=()=>sbSave(false);
+$('more').onclick=dataDialog;
+$('dlg').addEventListener('click',e=>{if(e.target==$('dlg'))$('dlg').close()});
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200)}
+async function start(){try{await load();render();$('fown').value=fown}catch(e){if(e.message==='login')showLogin()}}
+if(auth)start();else showLogin();
+}
+</script></body></html>
