@@ -60,6 +60,8 @@ fieldset legend{font-size:13px;color:var(--mute);padding:0 4px}fieldset label{fl
 .act{grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px}.act ul{padding-left:18px;margin:6px 0;max-height:180px;overflow:auto}.act li{font-size:14px}
 .row{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .hint{grid-column:1/-1;font-size:13px;color:var(--mute);margin:0}
+
+.nres{grid-column:1/-1;border:1px solid var(--line);border-radius:8px;max-height:240px;overflow:auto;background:var(--card)}.nres button{display:block;width:100%;text-align:left;font:inherit;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 10px;cursor:pointer;color:var(--ink)}.nres button:hover,.nres button:focus{background:var(--lane)}.nres small{color:var(--mute)}.nlink{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 10px;font-size:13px;margin:2px}.nlink a{color:var(--ink)}.nlink button{border:0;background:none;cursor:pointer;color:var(--mute);font-size:15px;min-height:28px;min-width:28px}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30;max-width:90vw}#toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 @media(max-width:600px){.bar{position:static}#q{width:100%}.board{grid-auto-columns:86%}form.dl{grid-template-columns:1fr}table{font-size:13px}}
@@ -197,6 +199,40 @@ async function doLogin(e){e.preventDefault();const email=$('lmail').value.trim()
 setInterval(()=>{if(!auth)return;if(dirty&&!saving)sbSave(true);else refresh()},30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 
+/* ---------- búsqueda de contactos en Notion (vía el proxy de la plataforma) ---------- */
+const PROXY='https://partners-proxy.sasan-a91.workers.dev';
+const nCache=new Map();let nCtl=null;
+async function buscarNotion(q){q=q.trim().toLowerCase();if(q.length<3)return[];if(nCache.has(q))return nCache.get(q);
+ if(nCtl)nCtl.abort();nCtl=new AbortController();
+ const r=await fetch(`${PROXY}/notion/buscar?q=${encodeURIComponent(q)}`,{headers:{Authorization:'Bearer '+await token()},signal:nCtl.signal});
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(r.status==404?'falta actualizar el proxy':(j.error||('error '+r.status)));
+ nCache.set(q,j.results||[]);return j.results||[]}
+function contactoTxt(c){return[c.nombre+(c.cargo?` (${c.cargo})`:'')+(c.empresa?` – ${c.empresa}`:''),c.telefono,c.email].filter(Boolean).join(' · ')}
+function notionBox(f,l){const ta=f.querySelector('textarea[name=contactos]');if(!ta)return;
+ const linked=[...(l.notion||[])];f._notion=linked;
+ const box=document.createElement('div');box.className='full';
+ box.innerHTML=`<label>Buscar contacto en Notion<input id="nq" type="search" autocomplete="off" placeholder="Nombre, empresa o mail (mín. 3 letras)"></label><div id="nr" class="nres hide" role="listbox"></div><div id="nl"></div>`;
+ ta.closest('label').before(box);
+ const drawLinked=()=>{$('nl').innerHTML=linked.length?'<small style="color:var(--mute)">Vinculados en Notion:</small><br>'+linked.map((c,i)=>`<span class="nlink"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.nombre||'Contacto')}${c.empresa?' · '+esc(c.empresa):''} ↗</a><button type="button" data-un="${i}" aria-label="Desvincular">×</button></span>`).join(''):'';f._notion=linked};
+ drawLinked();
+ $('nl').onclick=e=>{const b=e.target.closest('[data-un]');if(b){linked.splice(+b.dataset.un,1);drawLinked()}};
+ let tmr,last=[];
+ $('nq').onkeydown=e=>{if(e.key==='Enter')e.preventDefault()};
+ $('nq').oninput=e=>{clearTimeout(tmr);const v=e.target.value;const nr=$('nr');
+  if(v.trim().length<3){nr.classList.add('hide');return}
+  tmr=setTimeout(async()=>{nr.classList.remove('hide');nr.innerHTML='<div class="empty">Buscando en Notion…</div>';
+   try{const res=await buscarNotion(v);if($('nq').value!==v)return;last=res;
+    nr.innerHTML=last.length?last.map((c,i)=>`<button type="button" data-pick="${i}"><b>${esc(c.nombre||'(sin nombre)')}</b> <small>${esc([c.cargo,c.empresa,c.pais].filter(Boolean).join(' · '))}</small><br><small>${esc([c.email,c.telefono].filter(Boolean).join(' · '))}</small></button>`).join(''):'<div class="empty">No está en Notion. Podés escribirlo a mano abajo.</div>'}
+   catch(err){if(err.name==='AbortError')return;nr.innerHTML=`<div class="empty">No pude buscar en Notion (${esc(err.message)}).</div>`}},350)};
+ $('nr').onclick=e=>{const b=e.target.closest('[data-pick]');if(!b)return;const c=last[+b.dataset.pick];
+  if(!linked.some(x=>x.id==c.id))linked.push({id:c.id,url:c.url,nombre:c.nombre,empresa:c.empresa});
+  if(!ta.value.includes(c.nombre||'@@'))ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+contactoTxt(c);
+  const emp=f.querySelector('[name=empresa]'),pa=f.querySelector('[name=pais]');
+  if(emp&&!emp.value.trim()&&c.empresa)emp.value=c.empresa;
+  if(pa&&!pa.value.trim()&&c.pais)pa.value=c.pais;
+  drawLinked();$('nq').value='';$('nr').classList.add('hide');toast('Contacto vinculado: '+(c.nombre||''))};
+}
+
 /* ---------- filtros ---------- */
 function vis(l){
  if(fown=='mis'&&!(l.responsable==me||l.seguidores.includes(me)))return false;
@@ -221,7 +257,7 @@ function due(l){if(!l.proximaFecha||CLOSED.includes(l.etapa))return'';const t=to
 
 /* ---------- vistas ---------- */
 function cardHTML(l){const d=due(l);
- return`<button class="card" draggable="true" data-id="${l.id}"><b>${esc(l.empresa)}</b><div class="meta"><span class="who">${av(l.responsable)}${l.seguidores.map(av).join('')}</span><span>${esc(pname(l.responsable))}</span>${l.categoria?`<span class="svc" style="--c:${CAT_C[l.categoria]}">${esc(l.categoria)}</span>`:''}${l.pais?`<span>${esc(l.pais)}</span>`:''}</div>${(l.proyectos.length||l.servicios.length)?`<div class="meta">${l.proyectos.map(x=>`<span class="proj">${esc(x)}</span>`).join('')}${l.servicios.map(s=>`<span class="svc" style="--c:${SVC_C[s]||'#888'}">${esc(s)}</span>`).join('')}</div>`:''}${l.proximaFecha?`<div class="meta ${d=='late'?'late':''}">Seguimiento: ${esc(l.proximaFecha)}${d=='late'?' · vencido':d=='hoy'?' · hoy':''}</div>`:''}${l.notas?`<div class="n">${esc(l.notas)}</div>`:''}${l.revisar?`<div class="warn">● ${esc(l.revisar)}</div>`:''}</button>`}
+ return`<button class="card" draggable="true" data-id="${l.id}"><b>${esc(l.empresa)}</b><div class="meta"><span class="who">${av(l.responsable)}${l.seguidores.map(av).join('')}</span><span>${esc(pname(l.responsable))}</span>${l.categoria?`<span class="svc" style="--c:${CAT_C[l.categoria]}">${esc(l.categoria)}</span>`:''}${l.pais?`<span>${esc(l.pais)}</span>`:''}</div>${(l.proyectos.length||l.servicios.length)?`<div class="meta">${l.proyectos.map(x=>`<span class="proj">${esc(x)}</span>`).join('')}${l.servicios.map(s=>`<span class="svc" style="--c:${SVC_C[s]||'#888'}">${esc(s)}</span>`).join('')}</div>`:''}${(l.notion||[]).length?`<div class="meta">🔗 ${(l.notion||[]).map(c=>esc(c.nombre)).join(', ')}</div>`:''}${l.proximaFecha?`<div class="meta ${d=='late'?'late':''}">Seguimiento: ${esc(l.proximaFecha)}${d=='late'?' · vencido':d=='hoy'?' · hoy':''}</div>`:''}${l.notas?`<div class="n">${esc(l.notas)}</div>`:''}${l.revisar?`<div class="warn">● ${esc(l.revisar)}</div>`:''}</button>`}
 function render(){
  fillSelects();const lab=LAB(),L=DB.leads,V=$('view');
  $('kpis').innerHTML=DB.etapas.map(e=>`<div><span class="num">${L.filter(l=>l.etapa==e.id).length}</span><small>${esc(e.nombre)}</small></div>`).join('');
@@ -257,7 +293,8 @@ function editLead(id){
  f.innerHTML=`<h2>${isNew?'Nuevo lead':esc(l.empresa)}</h2>${F.slice(0,6).map(fld).join('')}<fieldset><legend>Servicio de interés</legend>${SERVICES.map(s=>`<label><input type="checkbox" name="svc" value="${esc(s)}" ${l.servicios.includes(s)?'checked':''}><span class="svc" style="--c:${SVC_C[s]}">${esc(s)}</span></label>`).join('')}</fieldset><fieldset><legend>Proyectos (ej. el lead es CMF y el proyecto Vmetrix)</legend>${DB.proyectos.map(x=>`<label><input type="checkbox" name="proj" value="${esc(x)}" ${l.proyectos.includes(x)?'checked':''}><span class="proj">${esc(x)}</span></label>`).join('')}<input name="newproj" placeholder="+ Nuevo proyecto (separá con coma)" style="flex:1;min-width:200px"></fieldset><fieldset><legend>Categoría</legend>${['','A','B','C'].map(x=>`<label><input type="radio" name="cat" value="${x}" ${l.categoria==x?'checked':''}>${x||'Sin categoría'}</label>`).join('')}</fieldset><fieldset><legend>También hacen seguimiento</legend>${team.map(p=>`<label><input type="checkbox" name="seg" value="${esc(p.id)}" ${l.seguidores.includes(p.id)?'checked':''}>${esc(p.corto||p.nombre)}</label>`).join('')}</fieldset>${F.slice(6).map(fld).join('')}`
  +(isNew?'':`<div class="act"><b>Actividad</b><div class="row" style="margin-top:6px"><input id="nota" placeholder="Llamada, mail, reunión…" style="flex:1" aria-label="Nueva nota"><button type="button" class="btn" id="addn">Anotar</button></div><ul>${l.actividad.map(a=>`<li>${esc(a.fecha)} · <b>${esc(pname(a.autor)=='Sin asignar'?'':pname(a.autor))}</b> ${esc(a.texto)}</li>`).join('')||'<li>Sin actividad</li>'}</ul></div>`)
  +`<div class="row"><button class="btn pri" value="ok">Guardar</button><button class="btn" value="cancel" formnovalidate>Cancelar</button><span class="sp"></span>${isNew?'':'<button type="button" class="btn del" id="del">Eliminar</button>'}</div>`;
- f.onsubmit=e=>{if(e.submitter&&e.submitter.value=='cancel')return;const fd=new FormData(f),prev={...l};
+ notionBox(f,l);
+ f.onsubmit=e=>{if(e.submitter&&e.submitter.value=='cancel')return;const fd=new FormData(f),prev={...l};l.notion=f._notion||l.notion||[];
   F.forEach(([k])=>{const v=String(fd.get(k)??'').trim();l[k]=k=='etiquetas'?v.split(',').map(s=>s.trim()).filter(Boolean):v});
   l.seguidores=fd.getAll('seg').filter(s=>s!=l.responsable);l.servicios=fd.getAll('svc');l.categoria=String(fd.get('cat')||'');
   const np=String(fd.get('newproj')||'').split(',').map(s=>s.trim()).filter(Boolean);np.forEach(x=>{if(!DB.proyectos.includes(x))DB.proyectos.push(x)});DB.proyectos.sort();l.proyectos=[...new Set([...fd.getAll('proj'),...np])];
