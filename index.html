@@ -222,9 +222,19 @@ function notionBox(f,l){const ta=f.querySelector('textarea[name=contactos]');if(
   if(v.trim().length<3){nr.classList.add('hide');return}
   tmr=setTimeout(async()=>{nr.classList.remove('hide');nr.innerHTML='<div class="empty">Buscando en Notion…</div>';
    try{const res=await buscarNotion(v);if($('nq').value!==v)return;last=res;
-    nr.innerHTML=last.length?last.map((c,i)=>`<button type="button" data-pick="${i}"><b>${esc(c.nombre||'(sin nombre)')}</b> <small>${esc([c.cargo,c.empresa,c.pais].filter(Boolean).join(' · '))}</small><br><small>${esc([c.email,c.telefono].filter(Boolean).join(' · '))}</small></button>`).join(''):'<div class="empty">No está en Notion. Podés escribirlo a mano abajo.</div>'}
+    nr.innerHTML=last.length?last.map((c,i)=>`<button type="button" data-pick="${i}"><b>${esc(c.nombre||'(sin nombre)')}</b> <small>${esc([c.cargo,c.empresa,c.pais].filter(Boolean).join(' · '))}</small><br><small>${esc([c.email,c.telefono].filter(Boolean).join(' · '))}</small></button>`).join(''):`<div class="empty">No está en Notion.</div><button type="button" class="btn sm pri" id="ncnew" style="margin:0 10px 10px">Crear “${esc(v.trim())}” en Notion</button>`}
    catch(err){if(err.name==='AbortError')return;nr.innerHTML=`<div class="empty">No pude buscar en Notion (${esc(err.message)}).</div>`}},350)};
- $('nr').onclick=e=>{const b=e.target.closest('[data-pick]');if(!b)return;const c=last[+b.dataset.pick];
+ $('nr').onclick=async e=>{
+  const nb=e.target.closest('#ncnew');
+  if(nb){nb.disabled=true;nb.textContent='Creando en Notion…';const fd=new FormData(f),nombre=$('nq').value.trim();
+   const tmp={etapa:fd.get('etapa'),responsable:fd.get('responsable'),seguidores:fd.getAll('seg'),servicios:fd.getAll('svc'),categoria:String(fd.get('cat')||''),proyectos:[...fd.getAll('proj'),...String(fd.get('newproj')||'').split(',').map(s=>s.trim()).filter(Boolean)],empresa:String(fd.get('empresa')||'').trim(),pais:String(fd.get('pais')||'').trim(),notas:String(fd.get('notas')||'')};
+   try{const j=await notionPost('/notion/crm-crear',{lead:{...notionDatos(tmp),nombre}});
+    if(!linked.some(x=>x.id==j.id))linked.push({id:j.id,url:j.url,nombre:j.nombre||nombre,empresa:j.empresa||tmp.empresa});
+    if(!ta.value.includes(nombre))ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+nombre;
+    drawLinked();$('nq').value='';$('nr').classList.add('hide');toast(j.existia?'Ya estaba en Notion: quedó vinculado':'Creado en Notion y vinculado. Completá mail y cargo en Notion si querés.')}
+   catch(err){if(err.message==='login')return showLogin();nb.disabled=false;nb.textContent='Reintentar crear en Notion';toast('No se pudo crear en Notion: '+err.message)}
+   return}
+  const b=e.target.closest('[data-pick]');if(!b)return;const c=last[+b.dataset.pick];
   if(!linked.some(x=>x.id==c.id))linked.push({id:c.id,url:c.url,nombre:c.nombre,empresa:c.empresa});
   if(!ta.value.includes(c.nombre||'@@'))ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+contactoTxt(c);
   const emp=f.querySelector('[name=empresa]'),pa=f.querySelector('[name=pais]');
