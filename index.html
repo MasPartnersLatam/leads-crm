@@ -158,7 +158,7 @@ function merge(remote,local){ // por lead gana la edición más reciente; las ba
  const del=new Set([...(remote.borrados||[]),...(local.borrados||[])]);const m=new Map();
  for(const l of [...remote.leads,...local.leads]){if(del.has(l.id))continue;const o=m.get(l.id);if(!o||String(l.mod)>String(o.mod))m.set(l.id,l)}
  const byId=(a,b)=>{const x=new Map(a.map(i=>[i.id,i]));b.forEach(i=>x.set(i.id,i));return[...x.values()]};
- return{...remote,...local,borrados:[...del],leads:[...m.values()].sort((a,b)=>a.id-b.id),equipo:byId(remote.equipo,local.equipo),tareas:byId(remote.tareas||[],local.tareas||[]),proyectos:[...new Set([...(remote.proyectos||[]),...(local.proyectos||[])])].sort()}}
+ return{...remote,...local,notionDesde:[remote.notionDesde,local.notionDesde].filter(Boolean).sort()[0],notionVistos:[...new Set([...(remote.notionVistos||[]),...(local.notionVistos||[])])],borrados:[...del],leads:[...m.values()].sort((a,b)=>a.id-b.id),equipo:byId(remote.equipo,local.equipo),tareas:byId(remote.tareas||[],local.tareas||[]),proyectos:[...new Set([...(remote.proyectos||[]),...(local.proyectos||[])])].sort()}}
 function persist(){DB.actualizado=today();dirty=true;ls.set(dataKey(),{db:DB,dirty:true,ver});status();debounceSave()}
 let dt;function debounceSave(){clearTimeout(dt);dt=setTimeout(()=>sbSave(true),1200)}
 function status(msg){const s=$('src');s.className=dirty?'dirty':'';
@@ -196,7 +196,7 @@ async function doLogin(e){e.preventDefault();const email=$('lmail').value.trim()
   if(!r.ok)throw new Error(/invalid/i.test(j.error_description||j.msg||j.error||'')?'Mail o contraseña incorrectos.':(j.error_description||j.msg||'No se pudo entrar.'));
   setAuth(j,email);$('login').classList.add('hide');$('lpass').value='';await start()}
  catch(err){$('lerr').textContent=err.message==='Failed to fetch'?'Sin conexión. Probá de nuevo.':err.message}finally{$('lbtn').disabled=false}}
-setInterval(()=>{if(!auth)return;if(dirty&&!saving)sbSave(true);else refresh()},30000);
+setInterval(()=>{if(!auth)return;if(dirty&&!saving)sbSave(true);else{refresh();importarNotion()}},30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 
 /* ---------- búsqueda de contactos en Notion (vía el proxy de la plataforma) ---------- */
@@ -263,6 +263,37 @@ async function notionActualizar(l){if(!(l.notion||[]).length)return;
  try{await notionPost('/notion/crm-actualizar',{pageIds:l.notion.map(x=>x.id),lead:notionDatos(l)})}
  catch(e){if(e.message!=='login')toast('No se pudo actualizar Notion: '+e.message)}}
 const notionCambio=(a,b)=>JSON.stringify([a.etapa,a.responsable,a.seguidores,a.servicios,a.categoria,a.proyectos])!==JSON.stringify([b.etapa,b.responsable,b.seguidores,b.servicios,b.categoria,b.proyectos]);
+
+/* ---------- Notion → CRM: leads que pasan a En conversación / Propuesta enviada / Negociación (desde la fecha de corte) ---------- */
+const NOTION_ETAPA_CRM={'En conversación':'conversacion','Propuesta Enviada':'propuesta','Negociación':'negociacion'};
+const PERSONA_ID={'Sasan Maniei':'sasan','Juan Fornaguera':'juan','Jorge Moreno':'jorge','Florencia Cardinale':'flor','Flor Cardinale':'flor','Soledad Angeletti':'sol','Natalia Goos':'natalia'};
+let nLast=0,nBusy=false;
+async function importarNotion(force){
+ if(!auth||!isTotal()||nBusy||!DB)return;if(!force&&Date.now()-nLast<5*60e3)return;
+ if(!DB.notionDesde){DB.notionDesde=new Date().toISOString();persist();return} // primera vez: corte = ahora (no trae la base vieja)
+ nBusy=true;nLast=Date.now();
+ try{
+  const r=await fetch(`${PROXY}/notion/crm-nuevos?desde=${encodeURIComponent(DB.notionDesde)}`,{headers:{Authorization:'Bearer '+await token()}});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('error '+r.status));
+  const vistos=new Set([...(DB.notionVistos||[]),...DB.leads.flatMap(l=>(l.notion||[]).map(x=>x.id))]);
+  const nuevos=(j.results||[]).filter(c=>!vistos.has(c.id)&&Date.now()-Date.parse(c.creado)>3*60e3); // lo recién creado desde el CRM no vuelve
+  if(!nuevos.length)return;
+  let maxId=Math.max(0,...DB.leads.map(x=>x.id),...DB.borrados);
+  for(const c of nuevos){
+   const ids=[...new Set(c.responsables.map(n=>PERSONA_ID[n]).filter(Boolean))];
+   const lead={id:++maxId,empresa:c.empresa||c.nombre||'(sin nombre)',contactos:[c.nombre+(c.cargo?` (${c.cargo})`:''),c.email,c.telefono].filter(Boolean).join(' · '),
+    pais:c.pais||'',etapa:NOTION_ETAPA_CRM[c.etapa]||'conversacion',responsable:ids[0]||'',seguidores:ids.slice(1),prioridad:'',
+    categoria:['A','B','C'].includes(c.categoria)?c.categoria:'',servicios:(c.servicios||[]).filter(s=>SERVICES.includes(s)),proyectos:c.proyectos||[],
+    etiquetas:['Desde Notion'],notas:c.notas||'',proximo:'',proximaFecha:'',fuente:'Notion',fecha:today(),revisar:'',actividad:[],creado:today(),mod:now(),
+    notion:[{id:c.id,url:c.url,nombre:c.nombre,empresa:c.empresa}]};
+   log(lead,`Llegó desde Notion (${c.etapa})`);
+   DB.leads.push(lead);(c.proyectos||[]).forEach(x=>{if(!DB.proyectos.includes(x))DB.proyectos.push(x)});
+  }
+  DB.proyectos.sort();
+  DB.notionVistos=[...new Set([...(DB.notionVistos||[]),...nuevos.map(c=>c.id)])].slice(-3000);
+  persist();render();toast(nuevos.length==1?'Llegó 1 lead nuevo desde Notion':`Llegaron ${nuevos.length} leads nuevos desde Notion`);
+ }catch(e){if(e.message==='login')showLogin()}
+ finally{nBusy=false}}
 
 /* ---------- filtros ---------- */
 function vis(l){
@@ -386,7 +417,7 @@ $('more').onclick=dataDialog;
 $('dlg').addEventListener('click',e=>{if(e.target==$('dlg'))$('dlg').close()});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200)}
-async function start(){try{await load();render();$('fown').value=fown}catch(e){if(e.message==='login')showLogin()}}
+async function start(){try{await load();render();$('fown').value=fown;importarNotion(true)}catch(e){if(e.message==='login')showLogin()}}
 if(auth)start();else showLogin();
 }
 </script></body></html>
