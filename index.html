@@ -233,6 +233,27 @@ function notionBox(f,l){const ta=f.querySelector('textarea[name=contactos]');if(
   drawLinked();$('nq').value='';$('nr').classList.add('hide');toast('Contacto vinculado: '+(c.nombre||''))};
 }
 
+/* ---------- CRM → Notion: crear la tarjeta al guardar un lead nuevo y mantenerla al día ---------- */
+function parseContacto(l){const t=String(l.contactos||'');const first=(t.split(/\n|;/)[0]||'').trim();
+ let nombre=first.split(/·| – | - |\(/)[0].trim();if(/^\+?\d|@/.test(nombre))nombre='';
+ const cargo=((first.match(/\(([^)]+)\)/)||[])[1]||'').trim();
+ const email=((t.match(/[\w.+-]+@[\w-]+\.[\w.-]+/)||[])[0]||'');
+ const telefono=((t.match(/\+?\d[\d ()-]{6,}\d/)||[])[0]||'').trim();
+ return{nombre,cargo,email,telefono}}
+function notionDatos(l){return{etapa:l.etapa,personas:[l.responsable,...(l.seguidores||[])].filter(Boolean),servicios:l.servicios||[],categoria:l.categoria||'',proyectos:l.proyectos||[],empresa:l.empresa,pais:l.pais,notas:l.notas}}
+async function notionPost(path,body){const r=await fetch(PROXY+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await token()},body:JSON.stringify(body)});
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(r.status==404?'falta actualizar el proxy':(j.error||('error '+r.status)));return j}
+async function notionCrear(l,manual){
+ try{const c=parseContacto(l);const j=await notionPost('/notion/crm-crear',{lead:{...notionDatos(l),...c}});
+  l=DB.leads.find(x=>x.id==l.id)||DB.leads.find(x=>x.empresa==l.empresa&&x.creado==l.creado)||l; // la página pudo refrescarse mientras tanto
+  l.notion=l.notion||[];if(!l.notion.some(x=>x.id==j.id))l.notion.push({id:j.id,url:j.url,nombre:j.nombre||c.nombre||l.empresa,empresa:j.empresa||l.empresa});
+  delete l.notionError;touch(l);persist();render();toast(j.existia?'Ya estaba en Notion: quedó vinculado y actualizado':'Tarjeta creada en Notion')}
+ catch(e){if(e.message==='login')return showLogin();l=DB.leads.find(x=>x.id==l.id)||l;l.notionError=e.message;persist();render();toast('No se pudo crear en Notion: '+e.message+(manual?'':' (podés reintentar desde la ficha)'))}}
+async function notionActualizar(l){if(!(l.notion||[]).length)return;
+ try{await notionPost('/notion/crm-actualizar',{pageIds:l.notion.map(x=>x.id),lead:notionDatos(l)})}
+ catch(e){if(e.message!=='login')toast('No se pudo actualizar Notion: '+e.message)}}
+const notionCambio=(a,b)=>JSON.stringify([a.etapa,a.responsable,a.seguidores,a.servicios,a.categoria,a.proyectos])!==JSON.stringify([b.etapa,b.responsable,b.seguidores,b.servicios,b.categoria,b.proyectos]);
+
 /* ---------- filtros ---------- */
 function vis(l){
  if(fown=='mis'&&!(l.responsable==me||l.seguidores.includes(me)))return false;
@@ -292,9 +313,9 @@ function editLead(id){
  const fld=([k,n,full,ta])=>`<label class="${full?'full':''}">${n}${k=='etapa'?`<select name="etapa">${DB.etapas.map(e=>`<option value="${esc(e.id)}" ${e.id==l.etapa?'selected':''}>${esc(e.nombre)}</option>`).join('')}</select>`:k=='responsable'?`<select name="responsable"><option value="">Sin asignar</option>${team.map(p=>`<option value="${esc(p.id)}" ${p.id==l.responsable?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select>`:ta?`<textarea name="${k}">${esc(l[k])}</textarea>`:`<input name="${k}" ${k=='proximaFecha'?'type="date"':''} value="${esc(k=='etiquetas'?l.etiquetas.join(', '):l[k])}" ${k=='empresa'?'required':''}>`}</label>`;
  f.innerHTML=`<h2>${isNew?'Nuevo lead':esc(l.empresa)}</h2>${F.slice(0,6).map(fld).join('')}<fieldset><legend>Servicio de interés</legend>${SERVICES.map(s=>`<label><input type="checkbox" name="svc" value="${esc(s)}" ${l.servicios.includes(s)?'checked':''}><span class="svc" style="--c:${SVC_C[s]}">${esc(s)}</span></label>`).join('')}</fieldset><fieldset><legend>Proyectos (ej. el lead es CMF y el proyecto Vmetrix)</legend>${DB.proyectos.map(x=>`<label><input type="checkbox" name="proj" value="${esc(x)}" ${l.proyectos.includes(x)?'checked':''}><span class="proj">${esc(x)}</span></label>`).join('')}<input name="newproj" placeholder="+ Nuevo proyecto (separá con coma)" style="flex:1;min-width:200px"></fieldset><fieldset><legend>Categoría</legend>${['','A','B','C'].map(x=>`<label><input type="radio" name="cat" value="${x}" ${l.categoria==x?'checked':''}>${x||'Sin categoría'}</label>`).join('')}</fieldset><fieldset><legend>También hacen seguimiento</legend>${team.map(p=>`<label><input type="checkbox" name="seg" value="${esc(p.id)}" ${l.seguidores.includes(p.id)?'checked':''}>${esc(p.corto||p.nombre)}</label>`).join('')}</fieldset>${F.slice(6).map(fld).join('')}`
  +(isNew?'':`<div class="act"><b>Actividad</b><div class="row" style="margin-top:6px"><input id="nota" placeholder="Llamada, mail, reunión…" style="flex:1" aria-label="Nueva nota"><button type="button" class="btn" id="addn">Anotar</button></div><ul>${l.actividad.map(a=>`<li>${esc(a.fecha)} · <b>${esc(pname(a.autor)=='Sin asignar'?'':pname(a.autor))}</b> ${esc(a.texto)}</li>`).join('')||'<li>Sin actividad</li>'}</ul></div>`)
- +`<div class="row"><button class="btn pri" value="ok">Guardar</button><button class="btn" value="cancel" formnovalidate>Cancelar</button><span class="sp"></span>${isNew?'':'<button type="button" class="btn del" id="del">Eliminar</button>'}</div>`;
+ +`<div class="row"><button class="btn pri" value="ok">Guardar</button><button class="btn" value="cancel" formnovalidate>Cancelar</button><span class="sp"></span>${isNew||(l.notion||[]).length?'':`<button type="button" class="btn" id="ncrear">Crear en Notion</button>${l.notionError?`<small class="late">Último intento: ${esc(l.notionError)}</small>`:''}`}${isNew?'':'<button type="button" class="btn del" id="del">Eliminar</button>'}</div>`;
  notionBox(f,l);
- f.onsubmit=e=>{if(e.submitter&&e.submitter.value=='cancel')return;const fd=new FormData(f),prev={...l};l.notion=f._notion||l.notion||[];
+ f.onsubmit=e=>{if(e.submitter&&e.submitter.value=='cancel')return;const fd=new FormData(f),prev=JSON.parse(JSON.stringify(l));l.notion=f._notion||l.notion||[];
   F.forEach(([k])=>{const v=String(fd.get(k)??'').trim();l[k]=k=='etiquetas'?v.split(',').map(s=>s.trim()).filter(Boolean):v});
   l.seguidores=fd.getAll('seg').filter(s=>s!=l.responsable);l.servicios=fd.getAll('svc');l.categoria=String(fd.get('cat')||'');
   const np=String(fd.get('newproj')||'').split(',').map(s=>s.trim()).filter(Boolean);np.forEach(x=>{if(!DB.proyectos.includes(x))DB.proyectos.push(x)});DB.proyectos.sort();l.proyectos=[...new Set([...fd.getAll('proj'),...np])];
@@ -302,7 +323,10 @@ function editLead(id){
    if(prev.etapa!=l.etapa)log(l,`Etapa: ${LAB()[prev.etapa]} → ${LAB()[l.etapa]}`);
    if(prev.responsable!=l.responsable)log(l,`Responsable: ${pname(prev.responsable)} → ${pname(l.responsable)}`);
    if(prev.proximaFecha!=l.proximaFecha&&l.proximaFecha)log(l,`Seguimiento para el ${l.proximaFecha}`)}
-  touch(l);persist();render();toast('Guardado')};
+  touch(l);persist();render();toast('Guardado');
+  if(isNew&&!(l.notion||[]).length)notionCrear(l);
+  else if((l.notion||[]).length&&(isNew||notionCambio(prev,l)||(prev.notion||[]).length!==l.notion.length))notionActualizar(l)};
+ if($('ncrear'))$('ncrear').onclick=async()=>{$('ncrear').disabled=true;await notionCrear(l,true);$('dlg').close()};
  if(!isNew){$('addn').onclick=()=>{const v=$('nota').value.trim();if(!v)return;if(!me){toast('Elegí quién sos arriba a la derecha');return}log(l,v);touch(l);persist();editLead(id);render()};
   $('del').onclick=()=>{const b=$('del');if(b.dataset.c){DB.leads=DB.leads.filter(x=>x.id!=id);DB.borrados.push(id);persist();$('dlg').close();render();toast('Eliminado')}else{b.dataset.c=1;b.textContent='¿Seguro? Tocá de nuevo'}}}
  if(!$('dlg').open)$('dlg').showModal()}
@@ -333,7 +357,7 @@ const V=$('view');
 V.addEventListener('dragstart',e=>{const c=e.target.closest('.card');if(c)e.dataTransfer.setData('text/plain',c.dataset.id)});
 V.addEventListener('dragover',e=>{const l=e.target.closest('.lane');if(l){e.preventDefault();V.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));l.classList.add('over')}});
 V.addEventListener('drop',e=>{const ln=e.target.closest('.lane');if(!ln)return;e.preventDefault();const l=DB.leads.find(z=>z.id==e.dataTransfer.getData('text/plain'));
- if(l&&l.etapa!=ln.dataset.s){log(l,`Etapa: ${LAB()[l.etapa]} → ${LAB()[ln.dataset.s]}`);l.etapa=ln.dataset.s;touch(l);persist();toast(l.empresa+' → '+LAB()[l.etapa])}render()});
+ if(l&&l.etapa!=ln.dataset.s){log(l,`Etapa: ${LAB()[l.etapa]} → ${LAB()[ln.dataset.s]}`);l.etapa=ln.dataset.s;touch(l);persist();toast(l.empresa+' → '+LAB()[l.etapa]);notionActualizar(l)}render()});
 V.addEventListener('click',e=>{const th=e.target.closest('th[data-k]');if(th){const k=th.dataset.k;sortD=sortK==k?-sortD:1;sortK=k;render();return}
  const cb=e.target.closest('[data-t]');if(cb){const t=DB.tareas.find(x=>x.id==cb.dataset.t);t.hecho=cb.checked;persist();render();return}
  const td=e.target.closest('[data-tdel]');if(td){DB.tareas=DB.tareas.filter(x=>x.id!=td.dataset.tdel);persist();render();return}
